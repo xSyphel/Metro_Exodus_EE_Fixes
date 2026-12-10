@@ -63,7 +63,6 @@
 #include "./menu.hpp"
 #include "./pipeline_tracking.hpp"
 #include "./ray_reconstruction.hpp"
-#include "./sharpening.hpp"
 #include "./super_resolution.hpp"
 
 #pragma comment(lib, "d3d12.lib")
@@ -531,7 +530,6 @@ static NVSDK_NGX_Result EvaluateInstead(EvaluateFunction evaluate, ID3D12Graphic
     result = evaluate(cmd_list, handle, parameters, callback);
   }
   is_in_dlss_call = false;
-  sharpening::Apply(cmd_list, parameters);
   dlss_view::Draw(cmd_list, parameters,
                   {
                       .distortion = GetRenderTarget(RenderTargetOffset::DISTORTION),

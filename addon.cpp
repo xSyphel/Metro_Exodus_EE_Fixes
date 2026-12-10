@@ -34,7 +34,6 @@
 #include "./ray_reconstruction.hpp"
 #include "./reflex.hpp"
 #include "./rt_shadows.hpp"
-#include "./sharpening.hpp"
 #include "./super_resolution.hpp"
 #include "./textures.hpp"
 #include "./version.hpp"
@@ -225,7 +224,6 @@ BOOL APIENTRY DllMain(HMODULE h_module, DWORD fdw_reason, LPVOID lpv_reserved) {
       metroexodus::rt_shadows::Detach(lpv_reserved != nullptr);
       metroexodus::dlss_view::Detach();
       metroexodus::dlss::Detach(lpv_reserved != nullptr);
-      metroexodus::sharpening::Detach();
       metroexodus::super_resolution::Detach();
       metroexodus::ray_reconstruction::Detach();
       metroexodus::decals::Detach();
@@ -243,7 +241,7 @@ BOOL APIENTRY DllMain(HMODULE h_module, DWORD fdw_reason, LPVOID lpv_reserved) {
 
   if (fdw_reason == DLL_PROCESS_ATTACH) {
     for (const auto* module_settings : {&metroexodus::reflex::settings, &metroexodus::ray_reconstruction::settings,
-                                        &metroexodus::super_resolution::settings, &metroexodus::sharpening::settings,
+                                        &metroexodus::super_resolution::settings,
                                         &metroexodus::rt_shadows::settings, &metroexodus::lighting_fixes::settings,
                                         &metroexodus::glass::settings, &metroexodus::dlss::settings,
                                         &metroexodus::decals::settings, &metroexodus::physics::settings,
@@ -284,7 +282,6 @@ BOOL APIENTRY DllMain(HMODULE h_module, DWORD fdw_reason, LPVOID lpv_reserved) {
     metroexodus::ray_reconstruction::Attach();
     metroexodus::glass::Attach();
     metroexodus::super_resolution::Attach();
-    metroexodus::sharpening::Attach();
     metroexodus::dlss::Attach();
     metroexodus::decals::Attach();
     metroexodus::dlss_view::Attach();
