@@ -119,10 +119,11 @@ constexpr size_t FOCUS_INDEX = 1;
 constexpr size_t FAR_INDEX = 2;
 // With a far below or a focus above, what is close to the player is blurred.
 constexpr float MAX_BLURRED_FAR = 150.f;
-// With a scope or binoculars it is thousands of meters.
+// With a scope or binoculars aimed far it is thousands of meters.
 constexpr float MAX_MENU_FAR = 100.f;
+// Of the focus: the main menu's near is at most 0.18 of it, a scope aimed close has about 0.6.
+constexpr float MAX_MENU_NEAR_SHARE = 0.4f;
 constexpr float MIN_BLURRED_FOCUS = 1.f;
-constexpr float NOTABLE_CHANGE = 1.5f;
 // Below this share of the player's field of view it is a scope or binoculars.
 constexpr float ZOOM = 0.75f;
 
@@ -131,7 +132,6 @@ constexpr float ZOOM = 0.75f;
 constexpr float CUT_DISTANCE_METERS = 3.f;
 // More than a fast mouse turns.
 constexpr float CUT_ANGLE_COSINE = 0.5f;
-constexpr uint32_t MAX_LOGGED_CUTS = 50;
 
 // Of a 32 bit float.
 constexpr float MANTISSA_BITS = 23.f;
@@ -205,9 +205,7 @@ static InputPass input_pass;
 static Camera camera;
 static uintptr_t game_base = 0;
 // Only used on the thread that calls DLSS.
-static uint32_t logged_blur_count = 0;
 static bool is_in_menu = false;
-static float logged_far = 0.f;
 static bool are_hooks_tried = false;
 static bool are_hooks_installed = false;
 static std::atomic<uint64_t> call_count = 0;
@@ -396,11 +394,14 @@ static bool IsZoomed() {
          < *reinterpret_cast<const volatile float*>(game_base + BASE_FIELD_OF_VIEW_RVA) * ZOOM;
 }
 
-// The main menu is zoomed with a near far blur. False with another build of the game, where it is not known.
+// The main menu is zoomed with a near far blur and almost no near blur. False with another build of the game, where it is
+// not known.
 static bool IsInMainMenu() {
   if (game_base == 0) return false;
-  const float far_blur = *reinterpret_cast<const volatile float*>(game_base + DEPTH_OF_FIELD_RVA + (FAR_INDEX * sizeof(float)));
-  return IsZoomed() && far_blur > 0.f && far_blur < MAX_MENU_FAR;
+  std::array<float, 3> depth_of_field;
+  std::memcpy(depth_of_field.data(), reinterpret_cast<const void*>(game_base + DEPTH_OF_FIELD_RVA), sizeof(depth_of_field));
+  return IsZoomed() && depth_of_field[FAR_INDEX] > 0.f && depth_of_field[FAR_INDEX] < MAX_MENU_FAR
+         && depth_of_field[NEAR_INDEX] < depth_of_field[FOCUS_INDEX] * MAX_MENU_NEAR_SHARE;
 }
 
 // Before every DLSS call, for which the game sets all of these parameters again.
@@ -440,9 +441,6 @@ static void ChangeParameters(ID3D12GraphicsCommandList* cmd_list, NVSDK_NGX_Para
       // The jump is not how the camera moves on.
       camera.movement = {};
       ++camera.cut_count;
-      if (camera.cut_count <= MAX_LOGGED_CUTS) {
-        Log(std::format("camera cut: {:.1f} m, cosine {:.2f}", std::sqrt(distance_squared), cosine));
-      }
     }
   }
   if (is_rigid && dlss_view::IsView(dlss_view::View::OBJECT_MOTION)) {
@@ -484,14 +482,7 @@ static bool EvaluateRayReconstruction(EvaluateFunction evaluate, ID3D12GraphicsC
   const bool is_far_blurred = depth_of_field[FAR_INDEX] > 0.f && depth_of_field[FAR_INDEX] < MAX_BLURRED_FAR;
   const bool is_everything_blurred = depth_of_field[NEAR_INDEX] > depth_of_field[FOCUS_INDEX];
   const bool is_blurred = is_zoomed || is_far_blurred || is_everything_blurred || depth_of_field[FOCUS_INDEX] > MIN_BLURRED_FOCUS;
-  if ((ray_reconstruction::has_depth_of_field.exchange(is_blurred) != is_blurred
-       || std::max(depth_of_field[FAR_INDEX], logged_far) > std::min(depth_of_field[FAR_INDEX], logged_far) * NOTABLE_CHANGE)
-      && logged_blur_count < MAX_LOGGED_CUTS) {
-    ++logged_blur_count;
-    logged_far = depth_of_field[FAR_INDEX];
-    Log(std::format("depth of field {}: near {:.3f}, focus {:.3f}, far {:.3f}, zoomed {}", is_blurred, depth_of_field[NEAR_INDEX],
-                    depth_of_field[FOCUS_INDEX], depth_of_field[FAR_INDEX], is_zoomed));
-  }
+  ray_reconstruction::has_depth_of_field = is_blurred;
   // In the main menu the image is blurred all the time, and text changes in place, which ray reconstruction takes for noise.
   is_in_menu = IsInMainMenu();
   if (is_in_menu) {
@@ -602,7 +593,6 @@ static bool OnCreatePipeline(reshade::api::device* device, reshade::api::pipelin
   if (wind_shader == WIND_SHADERS.end()) return false;
   shader->code = wind_shader->code.data();
   shader->code_size = wind_shader->code.size();
-  Log(std::format("wind motion in {:#010x}", hash));
   return true;
 }
 

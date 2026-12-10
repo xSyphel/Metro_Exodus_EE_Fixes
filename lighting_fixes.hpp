@@ -628,10 +628,7 @@ static void BuildVariants() {
       patched.variants = variants;
       is_stored = true;
     });
-    if (is_stored) {
-      Log(std::format("built the variants of {:#010x}", job.shader->hash));
-      continue;
-    }
+    if (is_stored) continue;
     // The game destroyed the pass meanwhile.
     for (const auto& variant : variants) {
       if (variant.handle == 0) continue;
@@ -733,7 +730,6 @@ static void OnInitPipeline(reshade::api::device* device, reshade::api::pipeline_
     QueueVariants({.device = device, .original = pipeline, .layout = layout, .shader = &*patched_shader,
                    .has_injected_params = has_injected_params});
   }
-  Log(std::format("patched {:#010x}", hash));
 }
 
 static void OnDestroyPipeline(reshade::api::device* device, reshade::api::pipeline pipeline) {
@@ -900,9 +896,6 @@ static void CopyMotionVectors(reshade::api::command_list* cmd_list, const Patche
     if (!EnsureBuffer(cmd_list->get_device(), byte_size, &next_buffer)
         || !EnsureBuffer(cmd_list->get_device(), byte_size, &previous_buffer)) {
       return;
-    }
-    if (motion_vectors.copied_frame == 0) {
-      Log(std::format("motion vectors copied, {} x {}", constants[0], constants[1]));
     }
     previous_address = previous_buffer.gpu_address;
     previous_levels_address = motion_vectors.levels[motion_vectors.current_level].gpu_address;

@@ -204,7 +204,6 @@ struct AccelerationStructure {
   uint64_t gpu_address = 0;
   uint64_t built_frame = 0;
   uint32_t instance_count = 0;
-  bool is_logged = false;
 };
 
 static renodx::utils::data::ParallelFlatHashMap<uint64_t, LightPipeline, std::shared_mutex> light_pipelines;
@@ -213,7 +212,6 @@ static ObjectRecords object_records;
 static AccelerationStructure top_level;
 // Command lists with a pipeline of ours bound. While it is zero, draws and dispatches need no lookup.
 static std::atomic<uint32_t> active_list_count = 0;
-static std::array<std::atomic<bool>, LIGHT_SHADERS.size()> has_traced;
 
 constexpr DWORD GAME_TIMESTAMP = 0x6A9046B0;
 // The game fits the shadow maps of the sun to the field of view, but uses the last one up to one and a half times as
@@ -273,7 +271,6 @@ static void OnInitPipeline(reshade::api::device* device, reshade::api::pipeline_
     if (device->create_pipeline(layout, 1, &copy_subobject, &trace.copy)) {
       trace_pipelines.insert_or_assign(pipeline.handle, trace);
       pipeline_tracking::Track(pipeline);
-      Log(std::format("trace pass {:#010x}: record copy ready", pass->hash));
     } else {
       Log(std::format("trace pass {:#010x}: could not create the record copy", pass->hash), reshade::log::level::error);
     }
@@ -307,7 +304,6 @@ static void OnInitPipeline(reshade::api::device* device, reshade::api::pipeline_
   }
   light_pipelines.insert_or_assign(pipeline.handle, light);
   pipeline_tracking::Track(pipeline);
-  Log(std::format("{}: patched pipeline created", light_shader->name));
 }
 
 static void OnDestroyPipeline(reshade::api::device* device, reshade::api::pipeline pipeline) {
@@ -402,9 +398,6 @@ static void CopyObjectRecords(reshade::api::command_list* cmd_list) {
                                                    &next_buffer.resource)) return;
       next_buffer.gpu_address = reinterpret_cast<ID3D12Resource*>(next_buffer.resource.handle)->GetGPUVirtualAddress();
     }
-    if (object_records.copied_frame == 0) {
-      Log("object records copied");
-    }
     object_records.current = next;
     object_records.copied_frame = frame;
     buffer = next_buffer;
@@ -458,10 +451,6 @@ static bool OnBuildAccelerationStructure(reshade::api::command_list* /*cmd_list*
   top_level.gpu_address = dest.handle;
   top_level.built_frame = frame;
   top_level.instance_count = instance_count;
-  if (!top_level.is_logged) {
-    top_level.is_logged = true;
-    Log(std::format("acceleration structure: {} instances", instance_count));
-  }
   return false;
 }
 
@@ -538,9 +527,6 @@ static void BindLightPipeline(reshade::api::command_list* cmd_list) {
   native_list->SetGraphicsRootShaderResourceView(injected.read_buffer, records_address);
   native_list->SetGraphicsRootUnorderedAccessView(injected.write_buffer, write_address);
   data->replacement_bound = true;
-  if (!has_traced[data->light.shader_index].exchange(true)) {
-    Log(std::format("{}: first traced draw", light_shader.name));
-  }
 }
 
 static bool OnDraw(reshade::api::command_list* cmd_list, uint32_t /*vertex_count*/, uint32_t /*instance_count*/,

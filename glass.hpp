@@ -143,8 +143,6 @@ static std::atomic<size_t> known_count = 0;
 static std::atomic<uint32_t> active_list_count = 0;
 // Pipelines that are being created on other threads.
 static std::atomic<uint32_t> pending_count = 0;
-static std::atomic<bool> is_layer_logged = false;
-static std::atomic<bool> is_scene_logged = false;
 
 static float glass_fix = 1.f;
 
@@ -198,7 +196,6 @@ static void OnInitPipeline(reshade::api::device* device, reshade::api::pipeline_
       create(motion_shader->layer_code, &motion.layer);
       motion_pipelines.insert_or_assign(pipeline.handle, motion);
       pipeline_tracking::Track(pipeline);
-      Log(std::format("patched {:#010x}", hash));
       return;
     }
   }
@@ -414,9 +411,6 @@ static bool OnDrawIndexed(reshade::api::command_list* cmd_list, uint32_t index_c
     // The game draws glass over everything else, with the smoke. Only that can be taken out of the image again.
     if (!is_motion && target.handle == ray_reconstruction::scene_target.load()) {
       has_views = false;
-      if (!is_scene_logged.exchange(true)) {
-        Log("some glass is drawn to the scene, and stays there");
-      }
     }
   }
   const uint64_t image = (is_motion ? 0 : data->color->image_handle.load());
@@ -433,9 +427,6 @@ static bool OnDrawIndexed(reshade::api::command_list* cmd_list, uint32_t index_c
     native_list->OMSetRenderTargets(data->render_target_count, data->render_targets.data(), FALSE, &data->depth);
     if (!is_motion) {
       ray_reconstruction::glass_drawn_frame = frame;
-      if (!is_layer_logged.exchange(true)) {
-        Log("glass is drawn to its own layer");
-      }
     }
   }
   native_list->SetPipelineState(reinterpret_cast<ID3D12PipelineState*>(data->bound.handle));
