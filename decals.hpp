@@ -72,7 +72,7 @@ static renodx::utils::settings::Settings settings = {
         .default_value = 1.f,
         .label = "Poster and dirt flicker fix",
         .section = menu::FIXES,
-        .tooltip = "Fixes z-fighting of posters, dirt and stains by drawing decals with a small depth bias. Needs a restart.",
+        .tooltip = "Posters, dirt and stains on walls no longer flicker. Needs a restart.",
         .is_global = true,
     },
 };

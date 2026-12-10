@@ -380,7 +380,9 @@ static std::optional<std::string> AddInputs(ID3D12GraphicsCommandList* cmd_list,
   parameters->Set(NVSDK_NGX_Parameter_MotionVectors, input_pass.current.motion.Get());
   if (!input_pass.is_logged) {
     input_pass.is_logged = true;
-    Log(std::format("inputs added at {} x {}, color format {}", size[0], size[1], static_cast<int>(color_desc.Format)));
+    Log(std::format("inputs added at {} x {}, color format {}, format byte {:#04x}", size[0], size[1],
+                    static_cast<int>(color_desc.Format),
+                    *reinterpret_cast<const uint8_t*>(game_base + COLOR_FORMAT_CODE_RVA + COLOR_FORMAT_CODE.size())));
   }
   return std::nullopt;
 }
@@ -623,10 +625,8 @@ static renodx::utils::settings::Settings settings = {
         .default_value = 1.f,
         .label = "DLSS fixes",
         .section = menu::FIXES,
-        .tooltip = "Upgrades 11 bit color to 16 bit for DLSS to reduce color banding.\n"
-                   "Fixes wrong motion vectors that made hands, people, plants and water ripple or ghost, adds the missing ones\n"
-                   "of wind, and corrects those in heat haze.\n"
-                   "Clears the history at camera cuts, where the previous scene used to shine through.\n"
+        .tooltip = "DLSS gets 16-bit color instead of 11-bit. Motion vectors are corrected for hands, people, heat haze and wavy\n"
+                   "glass, and added for plants in the wind. The history is reset at camera cuts.\n"
                    "Needs a restart.",
         .is_global = true,
     },

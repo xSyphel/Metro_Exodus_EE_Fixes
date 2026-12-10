@@ -67,7 +67,7 @@ renodx::utils::settings::Settings settings = {
         .default_value = 1.f,
         .label = "Borderless Fullscreen",
         .section = metroexodus::menu::DISPLAY,
-        .tooltip = "Improves borderless fullscreen by making alt-tabbing faster.\n"
+        .tooltip = "Runs the game's fullscreen as a borderless window over the whole screen, for instant alt-tabbing.\n"
                    "Needs a restart.",
         .is_global = true,
     },

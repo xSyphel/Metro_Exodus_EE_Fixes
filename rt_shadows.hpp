@@ -514,16 +514,16 @@ static void BindLightPipeline(reshade::api::command_list* cmd_list) {
   if (has_records) {
     ray_flags |= RAY_FLAG_HAS_OBJECT_RECORDS;
   }
-  // The held weapon's own sun shadow map, in u0 where there is one; where it holds nothing, the march of Fine shadows stays.
+  // The held weapon's own sun shadow map, in u0 where there is one; where it holds nothing, the march of Screen space shadows stays.
   float weapon_map = 0.f;
   uint64_t write_address = records_address;
   const ShadowConstants constants = {
       .max_distance = MAX_DISTANCE,
       .mode = (light_shader.is_local && lighting_fixes::HasLampShadowsOnEverything() ? 1.f : 0.f),
       .sun_radius_tangent = std::tan(SUN_DIAMETER_DEGREES * 0.5f * std::numbers::pi_v<float> / 180.f),
-      .self_shadow_length = (lighting_fixes::fine_shadows == 0.f   ? 0.f
-                             : lighting_fixes::fine_shadows == 1.f ? SELF_SHADOW_LENGTH_METERS
-                                                   : SELF_SHADOW_LENGTH_METERS + SELF_SHADOW_ALL),
+      .self_shadow_length = (lighting_fixes::screen_space_shadows == 0.f   ? 0.f
+                             : lighting_fixes::screen_space_shadows == 1.f ? SELF_SHADOW_LENGTH_METERS
+                                                                           : SELF_SHADOW_LENGTH_METERS + SELF_SHADOW_ALL),
       .cloud_shadows = 1.f,
       .ray_count = RAY_COUNT,
       .ray_flags = ray_flags,
@@ -611,8 +611,8 @@ static renodx::utils::settings::Settings settings = {
         .default_value = 1.f,
         .label = "Ray traced sun shadows",
         .section = menu::RENDERING,
-        .tooltip = "Adds ray traced shadows of the sun and moon to the shadow maps, for small and distant objects that they\n"
-                   "miss.",
+        .tooltip = "Traces rays towards the sun and moon within 180 m and adds the shadows of small objects that the shadow\n"
+                   "maps miss.",
         .is_global = true,
     },
     new renodx::utils::settings::Setting{
@@ -634,7 +634,7 @@ static renodx::utils::settings::Settings settings = {
         .default_value = 1.f,
         .label = "Far shadows in scopes",
         .section = menu::FIXES,
-        .tooltip = "Fixes sun shadows that ended in a visible line, which came closer with every zoom step of a scope.",
+        .tooltip = "Sun shadows no longer end in a visible line when aiming through a scope.",
         .is_enabled = [] { return has_shadow_view; },
         .is_global = true,
     },
@@ -645,8 +645,7 @@ static renodx::utils::settings::Settings settings = {
         .default_value = 1.f,
         .label = "Shadows from behind the camera",
         .section = menu::FIXES,
-        .tooltip = "Fixes sun and moon shadows that flickered or vanished when what casts them was behind you, by keeping shadow\n"
-                   "casters up to 500 m towards the light instead of 250 m.",
+        .tooltip = "Shadows of objects behind you no longer flicker or vanish.",
         .is_enabled = [] { return has_caster_range; },
         .is_global = true,
     },

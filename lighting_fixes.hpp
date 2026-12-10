@@ -361,7 +361,7 @@ static float glossy_fix = 1.f;
 static float rays_first = 0.f;
 static float water_fix = 1.f;
 // Off, the held weapon, or everything. Also those of the sun in rt_shadows.hpp.
-static float fine_shadows = 1.f;
+static float screen_space_shadows = 1.f;
 static float storm_fix = 1.f;
 static float beam_trail_fix = 1.f;
 static float fog_cells_fix = 1.f;
@@ -378,11 +378,11 @@ static bool IsLampTest() {
 
 // Both are done in rt_shadows.hpp, or the first one here while there are no rays.
 static bool HasLampShadowsOnWeapon() {
-  return fine_shadows != 0.f && !IsLampTest();
+  return screen_space_shadows != 0.f && !IsLampTest();
 }
 
 static bool HasLampShadowsOnEverything() {
-  return fine_shadows == 2.f;
+  return screen_space_shadows == 2.f;
 }
 
 static void Log(const std::string& message, reshade::log::level level = reshade::log::level::info) {
@@ -1119,13 +1119,14 @@ static void OnDestroyDevice(reshade::api::device* device) {
 static renodx::utils::settings::Settings settings = {
     new renodx::utils::settings::Setting{
         .key = "WeaponSelfShadows",
-        .binding = &fine_shadows,
+        .binding = &screen_space_shadows,
         .value_type = renodx::utils::settings::SettingValueType::INTEGER,
         .default_value = 1.f,
-        .label = "Fine shadows",
+        .label = "Screen space shadows",
         .section = menu::RENDERING,
-        .tooltip = "Adds screen space contact shadows from the sun, lamps and fires, which the shadow maps are too coarse for.\n"
-                   "Weapon: held weapon and hands only. Everything: the whole scene, costs performance with many lamps in view.",
+        .tooltip = "Shadows of the sun and lamps on the held weapon and hands, which are in none of the game's shadow maps,\n"
+                   "approximated from what is on screen. Everything: also short sun shadows everywhere, and ray traced lamp and\n"
+                   "fire shadows up to 1.6 m. The sun's need Ray traced sun shadows. Costs performance with many lamps in view.",
         .labels = {"Off", "Weapon", "Everything"},
         .is_global = true,
     },
@@ -1160,10 +1161,8 @@ static renodx::utils::settings::Settings settings = {
         .default_value = 1.f,
         .label = "Bounce light fix",
         .section = menu::FIXES,
-        .tooltip = "Corrects small errors of ray traced bounce light: rays start outside of the surface they belong to, and the\n"
-                   "shadows of the sun and of lamps are read in front of what they hit instead of behind it. Slightly reduces\n"
-                   "light leaks.\n"
-                   "Lets light probes follow changes of light faster, and without ray reconstruction also the game's denoiser.",
+        .tooltip = "Bounce light on characters and bumpy surfaces no longer comes out wrong because of the simplified ray\n"
+                   "tracing geometry, and it reacts faster to changes in light.",
         .is_global = true,
     },
     new renodx::utils::settings::Setting{
@@ -1173,10 +1172,8 @@ static renodx::utils::settings::Settings settings = {
         .default_value = 2.f,
         .label = "Rays through flames and smoke",
         .section = menu::FIXES,
-        .tooltip = "Lets ray traced light pass through flames, smoke and other particles. To rays the game makes each of them\n"
-                   "a solid blob that glows evenly all over, which put bright flickering dots around fires, larger ones on\n"
-                   "glossy surfaces, and let smoke block bounce light. Fires still light their surroundings with their own\n"
-                   "light. Reflections no longer show those blobs.",
+        .tooltip = "Flames and smoke no longer block rays or show up as bright flickering rays, in bounce light and/or\n"
+                   "reflections.",
         .labels = {"Off", "Bounce light", "Bounce light and reflections"},
         .is_global = true,
     },
@@ -1187,10 +1184,7 @@ static renodx::utils::settings::Settings settings = {
         .default_value = 2.f,
         .label = "Soft light from small lamps",
         .section = menu::FIXES,
-        .tooltip = "Where a ray ends far away, spreads the light of the lamps there over the area that ray stands for, with\n"
-                   "the same total. Small lamps right on a surface, like candles, light only a metre or so around them, which\n"
-                   "few rays find from afar: each brought back a bright flickering dot in dark places. Reflections are spread\n"
-                   "by how rough the surface is, so mirrors and water stay sharp.",
+        .tooltip = "Small lamps like candles no longer cause flickering rays in the dark.",
         .labels = {"Off", "Bounce light", "Bounce light and reflections"},
         .is_global = true,
     },
@@ -1201,8 +1195,7 @@ static renodx::utils::settings::Settings settings = {
         .default_value = 1.f,
         .label = "Glossy dot fix",
         .section = menu::FIXES,
-        .tooltip = "Fixes red dots on glossy surfaces near fires: a single bounce light ray that meets a spot lit by the fire\n"
-                   "is held to three times the light its surroundings get over many frames. Only with ray reconstruction.",
+        .tooltip = "Glossy surfaces no longer get bright rays. Needs ray reconstruction to be enabled.",
         .is_global = true,
     },
     new renodx::utils::settings::Setting{
@@ -1212,7 +1205,7 @@ static renodx::utils::settings::Settings settings = {
         .default_value = 1.f,
         .label = "Screen space reflection fix",
         .section = menu::FIXES,
-        .tooltip = "Fixes screen space reflections that ignored the motion of objects and turned black at the screen borders.",
+        .tooltip = "Screen space reflections follow moving objects and fade out at the screen borders instead of turning black.",
         .is_global = true,
     },
     new renodx::utils::settings::Setting{
@@ -1222,9 +1215,9 @@ static renodx::utils::settings::Settings settings = {
         .default_value = 1.f,
         .label = "Reflection lighting fix",
         .section = menu::FIXES,
-        .tooltip = "Fixes wrongly lit surfaces in ray traced reflections, which glowed with sky light in dark rooms, and limits\n"
-                   "single bright rays that flickered as dots. Rays through flames and Soft light from small lamps need it for\n"
-                   "reflections.",
+        .tooltip = "Lamps and the sun light surfaces seen in ray traced reflections correctly, and reflections in dark places no\n"
+                   "longer glow with sky light that isn't there.\n"
+                   "Rays through flames and smoke and Soft light from small lamps need it for reflections.",
         .is_global = true,
     },
     new renodx::utils::settings::Setting{
@@ -1234,8 +1227,7 @@ static renodx::utils::settings::Settings settings = {
         .default_value = 1.f,
         .label = "Water reflection fix",
         .section = menu::FIXES,
-        .tooltip = "Fixes holes, garbage and noise in the reflections of distant water: water takes the ray traced reflection\n"
-                   "first, and screen space only beyond the rays' reach (96 m).\n"
+        .tooltip = "White noise in distant water reflections. (Seen in Volga on the left of the lighthouse tower)\n"
                    "Needs ray traced reflections in the game's settings.",
         .is_global = true,
     },
@@ -1246,8 +1238,7 @@ static renodx::utils::settings::Settings settings = {
         .default_value = 1.f,
         .label = "Dust storm shadow fix",
         .section = menu::FIXES,
-        .tooltip = "Fixes a wrong shadow map lookup outside the last sun cascade that darkened and discolored distant dust\n"
-                   "storms and fog depending on the camera.",
+        .tooltip = "Dust storms no longer darken with the camera. (needs testing)",
         .is_global = true,
     },
     new renodx::utils::settings::Setting{
@@ -1257,8 +1248,7 @@ static renodx::utils::settings::Settings settings = {
         .default_value = 1.f,
         .label = "Light beam trail fix",
         .section = menu::FIXES,
-        .tooltip = "Fixes the trail moving light beams leave in fog near the camera: the fog takes over more of the new light\n"
-                   "per frame where it differs much from its history.",
+        .tooltip = "Moving light beams no longer leave trails in fog.",
         .is_global = true,
     },
     new renodx::utils::settings::Setting{
@@ -1268,8 +1258,7 @@ static renodx::utils::settings::Settings settings = {
         .default_value = 1.f,
         .label = "Fog black squares fix",
         .section = menu::FIXES,
-        .tooltip = "Fixes black squares in distant fog: the game stopped summing up fog cells where opaque surfaces end and\n"
-                   "left empty ones behind them.",
+        .tooltip = "No more black squares in fog. (Mostly seen in Volga when scoping)",
         .is_global = true,
     },
     new renodx::utils::settings::Setting{
@@ -1279,7 +1268,7 @@ static renodx::utils::settings::Settings settings = {
         .default_value = 1.f,
         .label = "Smoke blur fix",
         .section = menu::FIXES,
-        .tooltip = "Fixes smoke, dust and glass that stayed sharp while the rest of the image is blurred, as in the pause menu.",
+        .tooltip = "Smoke, dust and glass are blurred with the rest of the image in the menu.",
         .is_global = true,
     },
     new renodx::utils::settings::Setting{
@@ -1289,8 +1278,7 @@ static renodx::utils::settings::Settings settings = {
         .default_value = 1.f,
         .label = "Invalid pixel value fix",
         .section = menu::FIXES,
-        .tooltip = "Discards invalid values (NaN) in passes that reuse the previous frame, where one broken pixel used to spread\n"
-                   "into black areas.",
+        .tooltip = "Rare corrupted values can no longer spread and turn the terrain or the screen black.",
         .is_global = true,
     },
 };

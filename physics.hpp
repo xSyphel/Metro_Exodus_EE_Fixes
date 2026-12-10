@@ -69,7 +69,7 @@ static renodx::utils::settings::Settings settings = {
         .default_value = 1.f,
         .label = "PhysX fix",
         .section = menu::FIXES,
-        .tooltip = "Fixes debris that froze in mid-air because the game puts physics objects to sleep while they still move.",
+        .tooltip = "Debris such as broken planks and train barricades no longer freezes in mid-air. (needs testing)",
         .is_global = true,
     },
 };

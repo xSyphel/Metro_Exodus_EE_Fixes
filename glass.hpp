@@ -461,11 +461,7 @@ static renodx::utils::settings::Settings settings = {
         .default_value = 1.f,
         .label = "Windshield fix",
         .section = menu::FIXES,
-        .tooltip = "Fixes windshields that smeared what is behind them while driving: glass and background had to share one\n"
-                   "motion vector. With ray reconstruction, moving glass is taken out of the image and put back on top with\n"
-                   "its own motion, with DLSS the motion vector of what is more visible.\n"
-                   "Replaces the coarse screen space reflections and the random lighting of moving glass, which flickered like\n"
-                   "shadows, with stable reflections of the environment.",
+        .tooltip = "Windshields no longer smear what is behind them while driving.",
         .is_global = true,
     },
 };
