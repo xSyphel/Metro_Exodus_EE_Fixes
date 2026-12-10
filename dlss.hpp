@@ -38,6 +38,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -91,15 +92,15 @@ constexpr uintptr_t TARGET_SURFACE_OFFSET = 0x28;
 constexpr uintptr_t SURFACE_WRAPPER_OFFSET = 0x18;
 constexpr uintptr_t WRAPPER_RESOURCE_OFFSET = 0x68;
 
-// The creation of the render target that DLSS reads, "$ld". Its format is the
-// immediate of lea r8d, [r9+imm8] with r9d = 1.
-constexpr uintptr_t COLOR_FORMAT_CODE_RVA = 0xE166D5;
-constexpr std::array<uint8_t, 26> COLOR_FORMAT_CODE = {
-    0xC7, 0x44, 0x24, 0x28, 0x01, 0x00, 0x00, 0x00, 0x48, 0x8D, 0x15, 0xC4, 0xA7,
-    0x64, 0x00, 0xC7, 0x44, 0x24, 0x20, 0x01, 0x00, 0x00, 0x00, 0x45, 0x8D, 0x41,
+// The game's render target creation: destination, name, engine format, then size and flags. It runs from a copy of
+// the code that sets the targets up, so the format of "$ld", the target DLSS reads, is changed here.
+constexpr uintptr_t CREATE_TARGET_RVA = 0x390180;
+constexpr std::array<uint8_t, 15> CREATE_TARGET_CODE = {
+    0x48, 0x89, 0x5C, 0x24, 0x18, 0x55, 0x56, 0x57, 0x48, 0x83, 0xEC, 0x40, 0x48, 0x8B, 0xD9,
 };
-constexpr uint8_t STOCK_COLOR_FORMAT = 0x17;
-constexpr uint8_t PRECISE_COLOR_FORMAT = 0x0D;
+// Engine formats: R11G11B10 float and RGBA16 float.
+constexpr int STOCK_COLOR_FORMAT = 0x18;
+constexpr int PRECISE_COLOR_FORMAT = 0xE;
 
 constexpr uintptr_t PROJECTION_MATRIX_RVA = 0x27C5670;
 
@@ -380,9 +381,7 @@ static std::optional<std::string> AddInputs(ID3D12GraphicsCommandList* cmd_list,
   parameters->Set(NVSDK_NGX_Parameter_MotionVectors, input_pass.current.motion.Get());
   if (!input_pass.is_logged) {
     input_pass.is_logged = true;
-    Log(std::format("inputs added at {} x {}, color format {}, format byte {:#04x}", size[0], size[1],
-                    static_cast<int>(color_desc.Format),
-                    *reinterpret_cast<const uint8_t*>(game_base + COLOR_FORMAT_CODE_RVA + COLOR_FORMAT_CODE.size())));
+    Log(std::format("inputs added at {} x {}, color format {}", size[0], size[1], static_cast<int>(color_desc.Format)));
   }
   return std::nullopt;
 }
@@ -632,6 +631,20 @@ static renodx::utils::settings::Settings settings = {
     },
 };
 
+using CreateTarget = void (*)(void* destination, const char* name, int format, int arg_3, int arg_4, int arg_5,
+                              int arg_6);
+static CreateTarget real_create_target = nullptr;
+
+static void OnCreateTarget(void* destination, const char* name, int format, int arg_3, int arg_4, int arg_5,
+                           int arg_6) {
+  if (format == STOCK_COLOR_FORMAT && name != nullptr && std::strcmp(name, "$ld") == 0) format = PRECISE_COLOR_FORMAT;
+  real_create_target(destination, name, format, arg_3, arg_4, arg_5, arg_6);
+}
+
+static const std::array CREATE_TARGET_HOOK = {
+    renodx::utils::detour::Function(&real_create_target, &OnCreateTarget),
+};
+
 // Needs the saved settings.
 static void Attach() {
   const auto base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
@@ -639,21 +652,19 @@ static void Attach() {
   const auto* nt_headers = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + dos_header->e_lfanew);
   if (nt_headers->FileHeader.TimeDateStamp == GAME_TIMESTAMP) {
     game_base = base;
-    auto* format_code = reinterpret_cast<uint8_t*>(base + COLOR_FORMAT_CODE_RVA);
-    uint8_t* format = format_code + COLOR_FORMAT_CODE.size();
-    const uint8_t wanted_format = (input_fixes != 0.f ? PRECISE_COLOR_FORMAT : STOCK_COLOR_FORMAT);
-    DWORD old_protection = 0;
-    // It may already hold an earlier patch: ReShade reloads add-ons when the
-    // game recreates its device.
-    if (!std::ranges::equal(COLOR_FORMAT_CODE, std::span(format_code, COLOR_FORMAT_CODE.size()))
-        || (*format != STOCK_COLOR_FORMAT && *format != PRECISE_COLOR_FORMAT)) {
+    const auto* create_target = reinterpret_cast<const uint8_t*>(base + CREATE_TARGET_RVA);
+    const bool is_known = std::ranges::equal(CREATE_TARGET_CODE, std::span(create_target, CREATE_TARGET_CODE.size()));
+    if (input_fixes != 0.f && !is_known) {
       Log("color format not changed: unexpected code in the game", reshade::log::level::warning);
-    } else if (*format != wanted_format
-               && VirtualProtect(format, sizeof(*format), PAGE_EXECUTE_READWRITE, &old_protection) != FALSE) {
-      *format = wanted_format;
-      VirtualProtect(format, sizeof(*format), old_protection, &old_protection);
-      FlushInstructionCache(GetCurrentProcess(), format, sizeof(*format));
-      Log("color format changed");
+    } else if (input_fixes != 0.f) {
+      real_create_target = reinterpret_cast<CreateTarget>(base + CREATE_TARGET_RVA);
+      try {
+        renodx::utils::detour::Install(CREATE_TARGET_HOOK);
+        Log("color format changed");
+      } catch (const std::exception& exception) {
+        real_create_target = nullptr;
+        Log(std::format("color format not changed: {}", exception.what()), reshade::log::level::warning);
+      }
     }
   } else {
     Log("different game build", reshade::log::level::warning);
@@ -678,6 +689,13 @@ static void Detach(bool is_process_ending) {
   reshade::unregister_event<reshade::addon_event::create_pipeline>(OnCreatePipeline);
   reshade::unregister_event<reshade::addon_event::present>(OnPresent);
   reshade::unregister_event<reshade::addon_event::destroy_device>(OnDestroyDevice);
+  if (real_create_target != nullptr && !is_process_ending) {
+    try {
+      renodx::utils::detour::Uninstall(CREATE_TARGET_HOOK);
+    } catch (const std::exception& exception) {
+      Log(std::format("color format still hooked: {}", exception.what()), reshade::log::level::error);
+    }
+  }
 }
 
 }  // namespace metroexodus::dlss
