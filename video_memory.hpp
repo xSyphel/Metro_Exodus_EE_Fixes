@@ -1,12 +1,6 @@
 /*
  * Copyright (C) 2026
  * SPDX-License-Identifier: MIT
- *
- * Metro Exodus Enhanced Edition: shows how much video memory the game uses.
- *
- * What the game loads while there is none left goes to system memory, which the
- * GPU reads about 25 times slower, and stays there for long after there is space
- * again. Larger texture pools and ray reconstruction can take it that far.
  */
 
 #pragma once

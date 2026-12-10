@@ -1,7 +1,3 @@
-// What is kept of the surroundings of every pixel, for light without any history. Two buffers, both with the size of the image
-// in front:
-// The one of the motion vectors: behind those and the tiles (16 x 16 pixels, 16 bytes), what came along from the previous frame.
-// The one of the levels: what light_level.cs made of it.
 // Needs size.
 
 static const uint RECORD_HEADER = 16u;

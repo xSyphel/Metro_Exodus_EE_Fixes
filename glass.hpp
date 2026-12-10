@@ -1,28 +1,6 @@
 /*
  * Copyright (C) 2026
  * SPDX-License-Identifier: MIT
- *
- * Metro Exodus Enhanced Edition: windshields and other glass that moves.
- *
- * The game draws the motion vectors of such glass over those of what is behind,
- * blended by its opacity. That fits neither, and DLSS and TAA smear what is seen
- * through a windshield while driving.
- *
- * With ray reconstruction, glass is drawn a second time to a layer of its own,
- * and so are its motion vectors (see ray_reconstruction.hpp). The game draws it
- * last, with the smoke, so smoke and lights behind it stay in the image. What is behind it
- * keeps its own. Which draws are glass that moves shows in the draws of its
- * motion vectors, which have the same index range.
- *
- * Without ray reconstruction a pixel has to do with one motion vector: that of
- * the glass where it hides what is behind it, and else that of what is behind.
- *
- * Glass is lit with random numbers, new in every pixel and frame, and reflects
- * the screen in 33 coarse steps. What those meet depends on the jitter of the
- * camera: whole areas of a windshield get brighter and darker, which looks like
- * shadows. Glass that moves is drawn with variants of the game's shaders without
- * either, and reflects the environment instead. They differ in a few bits, which
- * are flipped in the code the game creates its pipelines with.
  */
 
 #pragma once
@@ -329,8 +307,7 @@ static void OnBindPipeline(reshade::api::command_list* cmd_list, reshade::api::p
   SetActive(data, data->motion.layer.handle != 0 || data->color != nullptr);
   if (data->motion.dirt.handle == 0) return;
   data->bound = data->motion.dirt;
-  // Bound natively: ReShade's own bind would also set topology and blend state
-  // the game did not ask for.
+  // Bound natively: ReShade's bind would also set topology and blend state.
   reinterpret_cast<ID3D12GraphicsCommandList*>(cmd_list->get_native())
       ->SetPipelineState(reinterpret_cast<ID3D12PipelineState*>(data->bound.handle));
 }

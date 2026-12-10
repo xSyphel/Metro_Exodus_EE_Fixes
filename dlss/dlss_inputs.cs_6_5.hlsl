@@ -1,8 +1,3 @@
-// The motion vectors DLSS gets where the game's do not fit.
-//
-// Heat haze and wavy glass show a pixel what lies next to it. The motion vector is taken from there, and leads to the
-// place that showed the same thing in the previous frame.
-
 // previous uv - uv
 Texture2D<float2> game_motion : register(t0);
 Texture2D<float4> game_distortion : register(t1);

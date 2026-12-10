@@ -1,31 +1,6 @@
 /*
  * Copyright (C) 2026
  * SPDX-License-Identifier: MIT
- *
- * Metro Exodus Enhanced Edition: DLSS ray reconstruction instead of DLSS super
- * resolution, and of the game's denoiser of bounce light.
- *
- * The game's DLSS call is answered by a ray reconstruction feature of the same
- * size. That gets the game's depth and motion vectors, its surfaces, which are
- * captured while they are drawn, and its image as it was before the game
- * compressed it to 0..1. Should anything fail, the game's own call goes ahead.
- *
- * While it works, the light history and blur passes of lighting_fixes.hpp hand
- * on the rays as they are. Reflections have no denoiser in the game.
- *
- * A pixel has one motion vector, but glass and what is behind it move in two
- * ways. glass.hpp draws moving glass a second time, to a layer of its own. It is
- * taken out of the image before ray reconstruction, and put on top of what that
- * made, along its own motion vectors. Ray reconstruction could do that as well,
- * but some of its models ignore those, and others blur what moves fast.
- *
- * The game blurs what is very near, the end of the held weapon, before ray
- * reconstruction gets it. That turns the noise of traced light into dots, which
- * it takes for detail. So the blur is done to its result.
- *
- * The pause menu blurs the image before ray reconstruction gets it, which then
- * cannot tell the noise any more. As nothing moves there, its images are
- * averaged.
  */
 
 #pragma once
@@ -114,8 +89,7 @@ constexpr D3D12_SHADER_RESOURCE_VIEW_DESC DEPTH_VIEW = {
     .Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING,
     .Texture2D = {.MipLevels = 1},
 };
-// Descriptors are written anew for every frame, so as many sets as frames can
-// be in flight.
+// One descriptor set per frame in flight.
 constexpr size_t DESCRIPTOR_SET_COUNT = 6;
 constexpr uint32_t GROUP_SIZE = 8;
 // Measured with nvngx_dlssd.dll 310.9.16. C is the same as B, and what comes after F makes no image.
@@ -221,8 +195,7 @@ struct SharedGlassViews {
 
 struct Surfaces {
   std::shared_mutex mutex;
-  // The views they were last drawn through, so that drawing to them again costs
-  // no further lookup.
+  // The views they were last drawn through, to skip the lookup.
   std::array<uint64_t, SURFACE_FORMATS.size()> views = {};
   std::array<ComPtr<ID3D12Resource>, SURFACE_COUNT> resources;
 };
@@ -280,8 +253,7 @@ static bool IsActive() {
   return mode != 0.f && frame != 0 && pipeline_tracking::frame_index.load() - frame <= ACTIVE_FRAME_COUNT;
 }
 
-// Whether bounce light should reach the image without the game's denoiser. Not while the image is blurred before ray
-// reconstruction gets it: what is noise could not be told any more.
+// Not while the image is blurred before ray reconstruction: noise could not be told apart.
 static bool UsesRawLight() {
   return !has_depth_of_field.load() && IsActive();
 }
@@ -639,8 +611,7 @@ static void Transition(ID3D12GraphicsCommandList* cmd_list, std::span<const ComP
   cmd_list->ResourceBarrier(static_cast<UINT>(textures.size()), barriers.data());
 }
 
-// Does what the game asked DLSS for: returns whether it did, otherwise the game's own call has to. distortion and exposure
-// may be null. DLSS replaces the state of the command list, so the game sets its own again afterwards.
+// Returns whether it did the game's DLSS call. DLSS replaces the list's state.
 template <typename EvaluateFunction>
 static bool Evaluate(EvaluateFunction evaluate, ID3D12GraphicsCommandList* cmd_list, const NVSDK_NGX_Parameter* game_parameters,
                      ID3D12Resource* distortion, ID3D12Resource* exposure, const Camera& camera, bool is_still) {
@@ -824,9 +795,7 @@ static bool Evaluate(EvaluateFunction evaluate, ID3D12GraphicsCommandList* cmd_l
     cmd_list->Dispatch((size[0] + GROUP_SIZE - 1) / GROUP_SIZE, (size[1] + GROUP_SIZE - 1) / GROUP_SIZE, 1);
   };
 
-  // The game's surfaces are read in the state it left them in, which is a readable
-  // one after its lighting.
-  // For the reflection distance, and the glass and the weapon of the frame before.
+  // For the reflection distance, glass and weapon written before; the game leaves its surfaces readable.
   const D3D12_RESOURCE_BARRIER written_barrier = {.Type = D3D12_RESOURCE_BARRIER_TYPE_UAV};
   cmd_list->ResourceBarrier(1, &written_barrier);
   Transition(cmd_list, feature.inputs, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);

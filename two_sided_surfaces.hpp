@@ -1,11 +1,6 @@
 /*
  * Copyright (C) 2026
  * SPDX-License-Identifier: MIT
- *
- * Metro Exodus Enhanced Edition: thin metal sheets are two layers in the same place that face opposite ways, and the
- * one that faces away from the camera gets no light. Which layer is in front changes with every frame, so the sheets
- * flicker with dark triangles. Where the game stops drawing surfaces and starts reading them, normals that face away
- * from the camera are turned toward it.
  */
 
 #pragma once
@@ -49,8 +44,7 @@ constexpr uint64_t RETIRE_FRAME_COUNT = 8;
 
 static float is_enabled = 1.f;
 
-// What the game set last in the list, put back after the pass. What it never set there it has to set before its next
-// draw anyway.
+// What the game set last in the list, put back after the pass.
 struct __declspec(uuid("7b6d59dd-bec7-4c2b-a4c8-3fce91c1c483")) CommandListData {
   reshade::api::pipeline pipeline = {0};
   reshade::api::pipeline_layout graphics_layout = {0};

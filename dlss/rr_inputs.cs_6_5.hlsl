@@ -1,6 +1,3 @@
-// What DLSS ray reconstruction needs: the surfaces as they are seen, and the image before the game compressed it to 0..1.
-//
-// The surfaces are written by the pdeffer_* pixel shaders. The sRGB views return the values those stored.
 Texture2D<float4> game_albedo : register(t0);
 // View space, as 0..1.
 Texture2D<float4> game_normal : register(t1);
@@ -97,8 +94,7 @@ void main(uint3 id : SV_DispatchThreadID) {
   const float3 direction = normalize(float3(clip * view_extent, 1.f));
   const bool is_sky = game_depth[source] == 0.f;
   if (is_sky) {
-    // The game never clears its surfaces where the sky is: they hold whatever was drawn there long ago, smeared. Taken as
-    // they are, ray reconstruction draws those shapes into the sky and holds them.
+    // The game never clears its surfaces under the sky: ray reconstruction would hold the old shapes.
     specular_albedo[id.xy] = float4(0.f, 0.f, 0.f, 1.f);
     normal_roughness[id.xy] = float4(-direction, 1.f);
   } else {
@@ -135,9 +131,7 @@ void main(uint3 id : SV_DispatchThreadID) {
     float3 steady_color = 0.f;
     float frames = 0.f;
     if (glass.a > 0.f) {
-      // The game shifts the texels of its shadow maps in a cycle of 8 frames. Where the sun grazes glass, that moves the edges of
-      // shadows by dozens of pixels. Averaged over time twice, nothing of the cycle is left. The dirt itself is in the opacity,
-      // which does not change.
+      // Averaged twice over time against the 8-frame shadow texel cycle on glass.
       float4 sum = 0.f;
       float4 behind = 0.f;
       float3 least = 1e6f, most = 0.f;

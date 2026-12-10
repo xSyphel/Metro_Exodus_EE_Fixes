@@ -1,7 +1,4 @@
-// Motion vectors without the shake of skinned meshes, whose previous places the game rounds coarsely far from the origin
-// of the level. Averages pairs of opposite places on the same surface.
-//
-// The shader that includes this has GetRawMotion(int2), in pixels, and GetViewDepth(int2).
+// Needs GetRawMotion(int2) in pixels and GetViewDepth(int2).
 
 static const uint STEADY_PAIRS = 10u;
 static const float STEADY_RADIUS = 16.f;

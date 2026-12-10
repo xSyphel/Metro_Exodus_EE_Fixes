@@ -1,7 +1,3 @@
-// Copies the game's motion vectors into a buffer the reflection pass can read, and measures the bounce light of every
-// tile for the light history pass: how much it differs from the history, and how to keep it from flickering. Also averages
-// the brightness and the distance of its rays over many frames, for light_level.cs. Runs with the bindings and the thread group
-// count of the history pass.
 Texture2D<float2> game_motion : register(t0);
 Texture2D<float> game_depth : register(t2);
 // View depth, with the number of frames in the low bits.
@@ -37,8 +33,7 @@ static const float FIXED_POINT = 65536.f;
 static const float MAX_VIEW_DEPTH = 240.f;
 static const float MIN_FRAMES = 4.f;
 static const uint MIN_PIXELS = 48u;
-// A change has to exceed what noise can be, in standard deviations, and what the blur of the history or a flickering
-// fire can do.
+// In standard deviations: a change must exceed noise, the history blur and a flickering fire.
 static const float NOISE = 3.f;
 static const float NOISE_VARIANCE = 0.1f;
 static const float MIN_CHANGE = 0.3f;
@@ -200,8 +195,7 @@ void main(uint3 id : SV_DispatchThreadID, uint3 group : SV_GroupID, uint index :
           average.frames = min(floor(before.average.frames + 0.5f) + 1.f, MAX_DISTANCE_FRAMES);
           average.normal = before.average.normal;
           level.distance = lerp(before.level.distance, level.distance, rcp(average.frames));
-          // As the history pass of the game: a ray counts less the more it differs, which takes some of the light of few
-          // bright rays, or some of the dark of few dark ones.
+          // As the game's history pass: a ray counts less the more it differs.
           const float old_frames = min(average.frames, MAX_BRIGHTNESS_FRAMES) - 1.f;
           const float now = GetExpanded(level.brightness, 1.f);
           const float then = GetExpanded(before.level.brightness, RAY_DIRECTION);

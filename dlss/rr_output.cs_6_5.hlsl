@@ -1,5 +1,3 @@
-// Compresses what ray reconstruction made to 0..1, as the game expects it from DLSS. Also steadies the held weapon, blurs
-// what is near (the game leaves that to this), averages a paused image and puts the glass layer on top.
 Texture2D<float4> linear_color : register(t8);
 Texture2D<float> game_depth : register(t9);
 // previous uv - uv
@@ -133,8 +131,7 @@ void main(uint3 id : SV_DispatchThreadID) {
     const float2 before = float2(id.xy) + game_motion[nearest] * size;
     const float2 corner = floor(before);
     const float2 part = before - corner;
-    // Catmull-Rom over 4 x 4: bilinear softened the weapon a little more every frame it moved. Where any of them is not
-    // weapon, the 2 x 2 in the middle, bilinear.
+    // Catmull-Rom 4 x 4 (bilinear softened the moving weapon); bilinear 2 x 2 where any is not weapon.
     float4 weights[2];
     for (uint axis = 0u; axis < 2u; axis++) {
       const float t = part[axis];

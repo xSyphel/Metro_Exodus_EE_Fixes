@@ -1,13 +1,6 @@
 /*
  * Copyright (C) 2026
  * SPDX-License-Identifier: MIT
- *
- * Metro Exodus Enhanced Edition: what the modules that replace pipelines share.
- *
- * Root parameters are appended to the game's root signatures for data that its
- * own bindings do not offer. The game binds thousands of pipelines per frame, of
- * which a few dozen matter, so a small filter answers for the rest without a
- * lock or a lookup.
  */
 
 #pragma once

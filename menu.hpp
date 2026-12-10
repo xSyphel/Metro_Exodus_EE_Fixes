@@ -1,8 +1,6 @@
 /*
  * Copyright (C) 2026
  * SPDX-License-Identifier: MIT
- *
- * Metro Exodus Enhanced Edition: the sections of the settings, in order.
  */
 
 #pragma once

@@ -1,11 +1,6 @@
 /*
  * Copyright (C) 2026
  * SPDX-License-Identifier: MIT
- *
- * Metro Exodus Enhanced Edition: posters, dirt and the like lie so close to the
- * surface below that their depths cannot be told apart, and flicker. What is
- * tested against the depth buffer without being written to it is drawn slightly
- * closer to the camera. The depth buffer is reversed, so that closer is larger.
  */
 
 #pragma once

@@ -43,12 +43,10 @@
 namespace {
 
 float borderless_setting = 1.f;
-// The setting as it was when the addon loaded. The swapchain flags it
-// controls cannot change while the game runs.
+// As loaded: the swapchain flags it controls cannot change while the game runs.
 bool is_borderless = false;
 
-// How long to keep asking for the foreground after the game first goes
-// fullscreen, and how often.
+// How long and how often to ask for the foreground after the game first goes fullscreen.
 constexpr uint64_t FOCUS_TIMEOUT_MILLISECONDS = 5000;
 constexpr uint64_t FOCUS_RETRY_MILLISECONDS = 200;
 constexpr ImVec4 LOCK_COLOR = {1.f, 0.6f, 0.2f, 1.f};
@@ -87,8 +85,7 @@ renodx::utils::settings::Settings settings = {
 // What takes effect when the game starts, with any preset of the game.
 const std::array<std::string_view, 5> STARTUP_KEYS = {"Borderless", "PoolSize", "PhysXFix", "DecalBias", "DlssFixes"};
 
-// With another preset than Extreme, the game has other shaders, so nothing of this works as it should: every setting
-// acts as 0 (off, or the game's own choice). The settings keep their values meanwhile.
+// Other presets than Extreme have other shaders: every setting acts as 0 meanwhile.
 void AddLock() {
   for (auto* setting : settings) {
     if (setting->section == metroexodus::menu::ABOUT || setting->section == metroexodus::menu::DEBUG) continue;
@@ -123,8 +120,7 @@ void UpdateLock() {
                                                              : "metroexodus: on, the preset is Extreme");
 }
 
-// Entering exclusive fullscreen would have activated the window. The game only
-// treats itself as active once Windows tells it so.
+// The game only treats itself as active once Windows tells it so.
 void RequestForeground(HWND window) {
   const DWORD current_thread = GetCurrentThreadId();
   const DWORD foreground_thread = GetWindowThreadProcessId(GetForegroundWindow(), nullptr);
@@ -170,8 +166,7 @@ bool OnSetFullscreenState(reshade::api::swapchain* swapchain, bool fullscreen, v
                monitor_rect.bottom - monitor_rect.top,
                SWP_FRAMECHANGED | SWP_SHOWWINDOW | (is_own_window ? 0u : static_cast<UINT>(SWP_ASYNCWINDOWPOS)));
 
-  // Only at launch. Later requests come while the game already has the focus,
-  // or must not take it away from another window.
+  // Only at launch: later requests must not take the focus from another window.
   if (!has_requested_focus) {
     has_requested_focus = true;
     RequestForeground(window);
@@ -276,8 +271,7 @@ BOOL APIENTRY DllMain(HMODULE h_module, DWORD fdw_reason, LPVOID lpv_reserved) {
   if (fdw_reason == DLL_PROCESS_ATTACH) {
     is_borderless = borderless_setting != 0.f;
     metroexodus::pipeline_tracking::Attach();
-    // Before the lighting fixes: its record copy binds a pipeline and buffer of its own before a trace pass, and what
-    // the lighting fixes bind for the game's pass must come after it.
+    // Before the lighting fixes: its record copy must bind before theirs.
     metroexodus::rt_shadows::Attach();
     metroexodus::lighting_fixes::Attach();
     metroexodus::physics::Attach();

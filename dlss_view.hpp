@@ -1,8 +1,6 @@
 /*
  * Copyright (C) 2026
  * SPDX-License-Identifier: MIT
- *
- * Metro Exodus Enhanced Edition: shows what the game gives to DLSS.
  */
 
 #pragma once

@@ -1,20 +1,6 @@
 /*
  * Copyright (C) 2026
  * SPDX-License-Identifier: MIT
- *
- * Metro Exodus Enhanced Edition: ray traced sun shadows, and short ones of lamps.
- *
- * The game's three deferred sun shaders already have the view-space position,
- * normal and light direction at hand, as does the one for lamps, so the rays are traced inline in patched
- * copies of them (in the rt_shadows folder) against the top-level
- * acceleration structure the game builds for its own ray tracing. The patched
- * shaders read root parameters that are appended to the game's root signatures:
- * the acceleration structure, a copy of the game's per-object records and twelve
- * constants.
- *
- * The game's pipelines are never modified. Each such pipeline gets a sibling
- * that is bound just before the draw, and only while an acceleration structure
- * of the current or previous frame is known.
  */
 
 #pragma once
@@ -80,9 +66,7 @@ static const std::array<LightShader, 4> LIGHT_SHADERS = {{
     {.hash = 0x0BB11023, .stock_size = 9583, .patched_code = __lamp_rays_0BB11023, .name = "main_ps", .is_local = true},
 }};
 
-// The game's GI, probe and reflection trace passes. They read a record per object, with its emissive
-// level, from the register given here. The records are copied there, as the sun
-// shaders cannot see that binding.
+// The game's GI, probe and reflection trace passes, which read a record per object.
 struct TracePass {
   uint32_t hash;
   size_t stock_size;
@@ -160,8 +144,7 @@ struct ShadowConstants {
   float soften_game_shadows;
   float max_blur_radius;
   float min_blur_texels;
-  // Whether the held weapon's own shadow map is bound to u0, for the sun shaders to use on it in
-  // place of the march: 0 no, 1 with sharp edges, 2 with edges as soft as the sun's size and the blockers' distance give.
+  // The held weapon's shadow map on u0: 0 off, 1 sharp, 2 soft edges.
   float weapon_map;
 };
 constexpr uint32_t SHADOW_CONSTANT_COUNT = sizeof(ShadowConstants) / sizeof(uint32_t);
@@ -192,8 +175,7 @@ struct ObjectRecords {
     reshade::api::resource resource = {0};
     uint64_t gpu_address = 0;
   };
-  // Written in turn, so that a copy never meets a sun pass that still reads the
-  // previous one.
+  // Written in turn, so a copy never meets a sun pass still reading the previous one.
   std::array<Buffer, 3> buffers;
   size_t current = 0;
   uint64_t copied_frame = 0;
@@ -214,16 +196,13 @@ static AccelerationStructure top_level;
 static std::atomic<uint32_t> active_list_count = 0;
 
 constexpr DWORD GAME_TIMESTAMP = 0x6A9046B0;
-// The game fits the shadow maps of the sun to the field of view, but uses the last one up to one and a half times as
-// far away. Without a scope it is large enough for that. With one, shadows ended in a line that came closer with the zoom.
-// The code has a lower limit for the field of view, which it only applies in photo mode: the branch is taken out.
+// Branch to the field of view's lower limit, otherwise photo mode only: shadows ended in a line in scopes.
 constexpr uintptr_t SHADOW_VIEW_BRANCH_RVA = 0xE339FD;
 constexpr std::array<uint8_t, 6> SHADOW_VIEW_CODE = {0x74, 0x08, 0xF3, 0x0F, 0x5F, 0x0D};
 constexpr std::array<uint8_t, 2> NO_BRANCH = {0x90, 0x90};
 constexpr uintptr_t MIN_SHADOW_VIEW_RVA = 0x27C7FD0;
 constexpr float MIN_SHADOW_VIEW_DEGREES = 50.f;
-// Console variable r_sun_ortho_initial_offs: how far towards the sun or moon its shadow maps begin, counted from a point in
-// front of the camera. What lies beyond casts no shadow, so shadows of what is behind the camera came and went as it turned.
+// r_sun_ortho_initial_offs: how far toward the sun or moon its shadow maps begin.
 constexpr uintptr_t CASTER_RANGE_RVA = 0x1653FF8;
 constexpr const char* CASTER_RANGE_NAME = "r_sun_ortho_initial_offs";
 constexpr size_t VARIABLE_NAME_OFFSET = 0x8;
@@ -371,8 +350,7 @@ static void OnBindPipeline(reshade::api::command_list* cmd_list, reshade::api::p
   SetActive(data, data->light.replacement.handle != 0 || data->trace.copy.handle != 0);
 }
 
-// Copies the records just before a GI trace pass, whose bindings the copy
-// shader shares. The game's root arguments stay untouched.
+// Just before a GI trace pass, whose bindings the copy shader shares.
 static void CopyObjectRecords(reshade::api::command_list* cmd_list) {
   if (active_list_count.load(std::memory_order_relaxed) == 0) return;
   const auto* data = renodx::utils::data::Get<CommandListData>(cmd_list);
@@ -407,8 +385,7 @@ static void CopyObjectRecords(reshade::api::command_list* cmd_list) {
   native_list->SetPipelineState(reinterpret_cast<ID3D12PipelineState*>(data->trace.copy.handle));
   native_list->SetComputeRootUnorderedAccessView(injected.write_buffer, buffer.gpu_address);
   native_list->Dispatch(MAX_OBJECT_RECORDS / COPY_GROUP_SIZE, 1, 1);
-  // A buffer decays to the common state between submissions, from which it was
-  // promoted for the copy. The sun pass may follow in the same one.
+  // A buffer decays to common between submissions; the sun pass may follow in the same one.
   const bool on_graphics_queue = native_list->GetType() == D3D12_COMMAND_LIST_TYPE_DIRECT;
   const D3D12_RESOURCE_BARRIER barrier = {
       .Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION,
@@ -472,8 +449,7 @@ static void BindLightPipeline(reshade::api::command_list* cmd_list) {
   const bool has_layout =
       pipeline_tracking::injected_layouts.if_contains(layout.handle, [&injected](const auto& entry) { injected = entry.second; });
 
-  // Bound natively: ReShade's own bind would also set topology and root
-  // signature state the game did not ask for.
+  // Bound natively: ReShade's bind would also set topology and root signature state.
   auto* native_list = reinterpret_cast<ID3D12GraphicsCommandList*>(cmd_list->get_native());
   const auto& light_shader = LIGHT_SHADERS[data->light.shader_index];
   const bool is_wanted = (light_shader.is_local ? lighting_fixes::HasLampShadowsOnWeapon() : shadows_enabled != 0.f);
@@ -486,8 +462,7 @@ static void BindLightPipeline(reshade::api::command_list* cmd_list) {
     return;
   }
 
-  // The acceleration structure stands in while there is no copy: a root
-  // descriptor needs a valid address even when it is not read.
+  // Stands in while there is no copy: a root descriptor needs a valid address.
   uint64_t records_address = gpu_address;
   bool has_records = false;
   {
@@ -551,8 +526,7 @@ static bool OnDrawOrDispatchIndirect(reshade::api::command_list* cmd_list, resha
                               reshade::api::resource /*buffer*/, uint64_t /*offset*/, uint32_t /*draw_count*/,
                               uint32_t /*stride*/) {
   BindLightPipeline(cmd_list);
-  // ReShade cannot always tell the kind of an ExecuteIndirect. Only compute
-  // pipelines have a record copy.
+  // ReShade cannot always tell an ExecuteIndirect's kind; only compute pipelines have a record copy.
   if (type == reshade::api::indirect_command::dispatch || type == reshade::api::indirect_command::unknown) {
     CopyObjectRecords(cmd_list);
   }

@@ -1,16 +1,6 @@
 /*
  * Copyright (C) 2026
  * SPDX-License-Identifier: MIT
- *
- * Metro Exodus Enhanced Edition: larger texture streaming pools.
- *
- * The streamer keeps a fixed number of high-resolution textures resident per
- * resolution (24 at 4096, 91 at 2048, 260 at 1024, 624 at 512). The counts are
- * immediates in the function that builds the pools once at startup, so they
- * are rewritten before it runs. The pools are never resized afterwards.
- *
- * All addresses belong to one exact build of the game. Nothing is patched when
- * the executable or the code being patched differs.
  */
 
 #pragma once
@@ -64,19 +54,16 @@ struct PoolPatch {
   uint32_t stock_count;
   uintptr_t count_rva;
   std::vector<uint8_t> stock_opcode;
-  // Replaces the stock opcode. Its immediate is the count divided by
-  // patched_divisor.
+  // Replaces the stock opcode; its immediate is the count / patched_divisor.
   std::vector<uint8_t> patched_opcode;
   uint32_t patched_divisor;
   size_t immediate_size;
-  // lea rdx, [rax+disp32], the end of the slot array. Zero when the code
-  // derives it from the count.
+  // lea rdx, [rax+disp32], the end of the slot array; zero when derived from the count.
   uintptr_t end_rva = 0;
 };
 
 static const std::array<PoolPatch, 4> POOL_PATCHES = {{
-    // lea r8d, [rbx+imm8] with ebx = 0 only reaches 127. r9d is 2 here, so
-    // imul r8d, r9d, imm8 fits the same four bytes and reaches 254.
+    // imul r8d, r9d (= 2), imm8 fits the 4 bytes of lea r8d, [rbx+imm8] and reaches 254.
     {
         .stock_count = 24,
         .count_rva = 0x383C3F,
@@ -142,8 +129,7 @@ static void Attach() {
   const auto* dos_header = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
   const auto* nt_headers = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + dos_header->e_lfanew);
 
-  // The bytes may already hold an earlier patch: ReShade reloads add-ons
-  // when the game recreates its device.
+  // May already hold an earlier patch: ReShade reloads add-ons when the device is recreated.
   const bool build_matches = nt_headers->FileHeader.TimeDateStamp == GAME_TIMESTAMP;
   const bool code_matches = build_matches && std::ranges::any_of(MULTIPLIERS, [base](uint32_t multiplier) {
     return std::ranges::all_of(POOL_PATCHES, [base, multiplier](const PoolPatch& patch) {

@@ -1,8 +1,6 @@
 /*
  * Copyright (C) 2026
  * SPDX-License-Identifier: MIT
- *
- * Metro Exodus Enhanced Edition: which build of the add-on this is. Shown in the About section and in ReShade.log.
  */
 
 #pragma once

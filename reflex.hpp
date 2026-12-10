@@ -1,12 +1,6 @@
 /*
  * Copyright (C) 2026
  * SPDX-License-Identifier: MIT
- *
- * Metro Exodus Enhanced Edition: NVIDIA Reflex, which the game does not have.
- *
- * The driver is asked to wait right after a frame was presented, for as long as
- * that frame would otherwise wait for the GPU. The frames are not started before
- * they can be drawn, instead of being kept in a queue.
  */
 
 #pragma once

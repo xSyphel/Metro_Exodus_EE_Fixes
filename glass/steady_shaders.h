@@ -1,11 +1,6 @@
 /*
  * Copyright (C) 2026
  * SPDX-License-Identifier: MIT
- *
- * Generated: the pixel shaders LC_forward_B of the game, in order, the bits to flip in them so that they use no random numbers,
- * and their checksum then. Which texel of the noise texture is read: x & 63 becomes x ^ x. The angles made of other noise: x * pi
- * becomes x - x. The comparison before the search for contact shadows: a < b becomes a == b, which is never met. Reflections from
- * the screen: their loop ends after one step, and what it finds never counts.
  */
 
 #pragma once

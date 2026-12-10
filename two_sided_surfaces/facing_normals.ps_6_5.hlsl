@@ -1,10 +1,4 @@
-// Turns surface normals that face away from the camera toward it.
-//
-// Thin metal sheets are two layers in the same place that face opposite ways. Which one is in front changes from pixel
-// to pixel and frame to frame, and the one that faces away gets no light: dark triangles that flicker.
-
-// A copy of the normals, which are drawn to: rows of packed R10G10B10A2. The game's root signature with the add-on's
-// parameters in space77.
+// A copy of the normals as packed R10G10B10A2 rows, in the add-on's space77.
 ByteAddressBuffer surface_normal : register(t1, space77);
 
 cbuffer Constants : register(b0, space77) {

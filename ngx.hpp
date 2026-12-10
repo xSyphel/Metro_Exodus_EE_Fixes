@@ -1,8 +1,6 @@
 /*
  * Copyright (C) 2026
  * SPDX-License-Identifier: MIT
- *
- * Metro Exodus Enhanced Edition: NVIDIA's library for DLSS, as the game loaded it.
  */
 
 #pragma once

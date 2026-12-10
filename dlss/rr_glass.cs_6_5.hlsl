@@ -1,7 +1,3 @@
-// The glass that goes on top of what ray reconstruction made, at the resolution of the output.
-//
-// Every frame the camera is shifted by another part of a pixel. What each frame sees of the glass is put together along the
-// glass's own motion vectors, as DLSS does it with the image.
 RWTexture2D<float4> glass_layer : register(u5);
 // previous uv - uv
 Texture2D<float2> game_glass_motion : register(t7);

@@ -1,12 +1,6 @@
 /*
  * Copyright (C) 2026
  * SPDX-License-Identifier: MIT
- *
- * Metro Exodus Enhanced Edition: another model for DLSS super resolution.
- *
- * The model is chosen when a DLSS feature is created. The game's call is
- * answered by a feature of the same size with the chosen one, and its own is
- * left alone. Should anything fail, the game's own call goes ahead.
  */
 
 #pragma once

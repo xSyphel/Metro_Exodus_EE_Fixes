@@ -1,6 +1,3 @@
-// For the blur pass of light without any history: how bright and how far away what the rays of a pixel's surroundings
-// meet is on average, and how much the game's history would leave of it, worked out with the normals. Runs with the
-// bindings and the thread group count of the blur pass.
 // View space, as 0..1.
 Texture2D<float4> game_normal : register(t1);
 Texture2D<float> game_depth : register(t2);

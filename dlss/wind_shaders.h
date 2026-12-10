@@ -1,9 +1,6 @@
 /*
  * Copyright (C) 2026
  * SPDX-License-Identifier: MIT
- *
- * Generated: the vertex shaders whose previous position left out the wind, and
- * their corrected copies in the wind folder.
  */
 
 #pragma once

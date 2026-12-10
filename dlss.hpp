@@ -1,29 +1,6 @@
 /*
  * Copyright (C) 2026
  * SPDX-License-Identifier: MIT
- *
- * Metro Exodus Enhanced Edition: what the game gives to DLSS.
- *
- * History reset: the game has a reset flag for DLSS but never sets it, so the
- * old image bleeds into the new one after a camera cut. A cut shows in the
- * camera's view matrix.
- *
- * Heat haze shows a pixel what lies next to it, with the motion vectors of the
- * pixel itself. Those of hands and people near the camera shake, as the game
- * works out their previous place with too few digits far from the origin of a
- * level. Better ones are built from the game's render targets just before DLSS
- * runs.
- *
- * Precision: the image DLSS gets is compressed into 11 bit floats, and expanded
- * again afterwards, where the steps become several percent wide in highlights.
- * The render target is created with 16 bit floats instead.
- *
- * Wind: some vertex shaders leave the wind out of the previous position, or use
- * this frame's wind for it, so their motion vectors are wrong. They are replaced
- * when their pipelines are created.
- *
- * All addresses belong to one exact build of the game. Nothing is read or
- * patched in any other.
  */
 
 #pragma once
@@ -92,8 +69,7 @@ constexpr uintptr_t TARGET_SURFACE_OFFSET = 0x28;
 constexpr uintptr_t SURFACE_WRAPPER_OFFSET = 0x18;
 constexpr uintptr_t WRAPPER_RESOURCE_OFFSET = 0x68;
 
-// The game's render target creation: destination, name, engine format, then size and flags. It runs from a copy of
-// the code that sets the targets up, so the format of "$ld", the target DLSS reads, is changed here.
+// The game's render target creation, where the format of "$ld" (the target DLSS reads) is changed.
 constexpr uintptr_t CREATE_TARGET_RVA = 0x390180;
 constexpr std::array<uint8_t, 15> CREATE_TARGET_CODE = {
     0x48, 0x89, 0x5C, 0x24, 0x18, 0x55, 0x56, 0x57, 0x48, 0x83, 0xEC, 0x40, 0x48, 0x8B, 0xD9,
@@ -127,8 +103,7 @@ constexpr float MIN_BLURRED_FOCUS = 1.f;
 // Below this share of the player's field of view it is a scope or binoculars.
 constexpr float ZOOM = 0.75f;
 
-// How much the movement changes from one frame to the next: a camera that flies
-// fast does so evenly.
+// Change of movement between frames: a camera that flies fast does so evenly.
 constexpr float CUT_DISTANCE_METERS = 3.f;
 // More than a fast mouse turns.
 constexpr float CUT_ANGLE_COSINE = 0.5f;
@@ -159,8 +134,7 @@ constexpr D3D12_SHADER_RESOURCE_VIEW_DESC DEPTH_VIEW = {
     .Texture2D = {.MipLevels = 1},
 };
 constexpr size_t PASS_DESCRIPTOR_COUNT = PASS_SRV_COUNT + PASS_UAV_COUNT;
-// Descriptors are written anew for every frame, so as many sets as frames can
-// be in flight.
+// One descriptor set per frame in flight.
 constexpr size_t DESCRIPTOR_SET_COUNT = 6;
 
 // Layout of dlss_inputs.cs_6_5.hlsl's b0.
@@ -237,8 +211,7 @@ static std::optional<std::string> AddInputs(ID3D12GraphicsCommandList* cmd_list,
   parameters->Get(NVSDK_NGX_Parameter_MotionVectors, &dlss_motion);
   auto* color = GetRenderTarget(RenderTargetOffset::DLSS_COLOR);
   auto* motion = GetRenderTarget(RenderTargetOffset::MOTION);
-  // What is known about the game's objects holds when they lead to the same
-  // textures the game passed.
+  // Valid while they lead to the same textures the game passed.
   if (dlss_color == nullptr || color != dlss_color || motion != dlss_motion) {
     return "the render targets are not where expected";
   }
@@ -394,8 +367,7 @@ static bool IsZoomed() {
          < *reinterpret_cast<const volatile float*>(game_base + BASE_FIELD_OF_VIEW_RVA) * ZOOM;
 }
 
-// The main menu is zoomed with a near far blur and almost no near blur. False with another build of the game, where it is
-// not known.
+// The main menu has a near-far blur with almost no near blur. False with other game builds.
 static bool IsInMainMenu() {
   if (game_base == 0) return false;
   std::array<float, 3> depth_of_field;
@@ -545,9 +517,7 @@ static NVSDK_NGX_Result NVSDK_CONV OnEvaluateFeatureC(ID3D12GraphicsCommandList*
   return EvaluateInstead(real_evaluate_feature_c, cmd_list, handle, parameters, callback);
 }
 
-// Installed at the first present and removed with the device, when no thread is in
-// a DLSS call. The other threads must not be paused for it: one of them may hold
-// the heap lock, which the installation needs, and the game would hang.
+// Installed without pausing other threads: one may hold the heap lock and the game would hang.
 static const std::array HOOKS = {
     renodx::utils::detour::Export("NVSDK_NGX_D3D12_EvaluateFeature", &real_evaluate_feature, &OnEvaluateFeature,
                                   renodx::utils::detour::ThreadPolicy::CALLER_GUARANTEES_QUIESCENCE),

@@ -1,8 +1,3 @@
-// What the fog between the camera and every cell of its volume does: the light it adds, and how much it lets through.
-//
-// As the game's 0x3486E040. That stops where the opaque surfaces end and leaves what is behind as it was, possibly empty.
-// Something see-through that looks it up there turned black, in blocks, mostly seen through binoculars.
-
 // Light, and density. Negative where nothing was lit because it is hidden.
 Texture3D<float4> fog_light : register(t0);
 RWTexture3D<float4> fog : register(u0);

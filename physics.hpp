@@ -1,18 +1,6 @@
 /*
  * Copyright (C) 2026
  * SPDX-License-Identifier: MIT
- *
- * Metro Exodus Enhanced Edition: keeps debris from being frozen in mid-air.
- *
- * The game puts dynamic bodies to sleep itself when it sets up joints, and
- * inside force fields far from the camera. PhysX zeroes a body's
- * velocity when that happens, so debris that is already flying stops in
- * mid-air. Every one of those calls goes through PxRigidDynamic::putToSleep,
- * so its vtable slot is replaced and the calls made from those places, told
- * apart by return address, are dropped.
- *
- * All addresses belong to one exact build of the game and of PhysX3_x64.dll.
- * Nothing is patched when either module differs.
  */
 
 #pragma once
@@ -42,8 +30,7 @@ constexpr uintptr_t RIGID_DYNAMIC_VTABLE_RVA = 0x1AA160;
 constexpr size_t PUT_TO_SLEEP_SLOT = 0x248 / sizeof(void*);
 constexpr uintptr_t PUT_TO_SLEEP_RVA = 0x4B3E0;
 
-// Return addresses of the game's forced sleeps: deferred joint rebuild, joint
-// create, shell joints, joint update, force field far from the camera.
+// Return addresses of the game's forced sleeps (joints and far force fields).
 constexpr std::array<uintptr_t, 5> BLOCKED_SLEEP_RETURN_RVAS = {0x7763FD, 0x766565, 0x76B295, 0x79BBA8, 0x750490};
 
 using PutToSleepFunction = void (*)(void*);
@@ -105,8 +92,7 @@ static void Attach() {
   reshade::log::message(reshade::log::level::info, ("metroexodusphysics: " + status).c_str());
 }
 
-// ReShade reloads add-ons when the game recreates its device at launch, so the
-// vtable must not point at this module any more.
+// ReShade reloads add-ons when the game recreates its device: the vtable must not point here.
 static void Detach(bool is_process_ending) {
   if (is_process_ending || put_to_sleep_slot == nullptr) return;
   DWORD old_protection = 0;

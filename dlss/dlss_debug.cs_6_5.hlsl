@@ -1,6 +1,3 @@
-// Draws one of the DLSS inputs, or what DLSS made of them, over its output.
-// The image is compressed to 0..1 here and expanded by the game afterwards.
-
 Texture2D<float4> game_color : register(t0);
 // previous uv - uv
 Texture2D<float2> motion : register(t1);
@@ -8,8 +5,7 @@ Texture2D<float> depth : register(t2);
 Texture2D<float4> distortion : register(t3);
 // Before it is compressed for DLSS.
 Texture2D<float4> scene_color : register(t4);
-// weapon_shadow.hpp: the held weapon's own sun shadow map, and its constants as float4 rows: view to map (0-3), the
-// camera's projection with the jitter (4-7), then is valid, map size, half width and half depth in meters.
+// The held weapon's sun shadow map and its constants as float4 rows.
 Texture2D<float> weapon_map : register(t5);
 Buffer<float4> weapon_constants : register(t6);
 RWTexture2D<float4> output : register(u0);

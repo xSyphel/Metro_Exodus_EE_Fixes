@@ -1,42 +1,6 @@
 /*
  * Copyright (C) 2026
  * SPDX-License-Identifier: MIT
- *
- * Metro Exodus Enhanced Edition: fixes for the game's lighting passes.
- *
- * Spreading black: the game's GI, reflection and fog passes do not check for
- * invalid values (NaN or infinity). Once one reaches the stored GI history or
- * the image given to DLSS, it is blended into its neighbors every frame. Guarded
- * copies of those passes write 0 instead. In the fog volume and the light probes,
- * which keep their own history, one such value would stay for good and spread.
- *
- * Black blocks in the distance: the fog volume is only filled up to the opaque
- * surfaces. What is behind keeps what was there before, at first nothing, and
- * turned far see-through things black. It is filled to the end.
- *
- * Reflections: a screen space reflection takes its color from the previous
- * frame, at the place the hit point had if it stood still in the world. For the
- * held weapon, people and moving objects that is somewhere else, and outside the
- * image the color was black. Hits within a meter use their current place, others
- * the motion vectors, and colors from outside the image fade to none. The motion
- * vectors are copied from the GI accumulation, which has them bound and runs
- * earlier in the frame.
- *
- * Bounce light: what a ray hits is lit by the sun as the shadow map says at that
- * place, with a tolerance, and without knowing which way it faces. The inside of a
- * thin wall was as bright as its sunlit outside, and filled closed rooms with
- * light. So were places that no light probe can see, as the probes that take part
- * always add up to one. The patched copies also look at the shadow maps of lamps
- * and the sun a bit back along the ray, where nothing is in the way, follow light
- * faster, and hold back the glow of embers, which made dots.
- *
- * Distant fog and dust: beyond the last sun shadow cascade, the lighting of fog
- * and particles reads the shadow map of another cascade, so that far clouds of
- * dust are shadowed in places that depend on the camera. They are lit there
- * instead; the game's terrain shadows still apply.
- *
- * The patched copies (in the lighting_fixes folder) use the game's own bindings,
- * so they are simply bound in place of the originals.
  */
 
 #pragma once
@@ -97,8 +61,6 @@ enum class LightTest : uint8_t {
 enum class PassKind : uint8_t {
   // codes: guarded
   GUARDED,
-  // codes: guarded, guarded and quicker, also with what the motion vector copy measured, without any history,
-  // the same without flicker.
   // Has the motion vectors bound.
   LIGHT_HISTORY,
   // codes: guarded, guarded and without any blur, the same with what the motion vector copy averaged
@@ -111,35 +73,23 @@ enum class PassKind : uint8_t {
   FOG_CELLS,
   // codes: also of the particles, for light without any history: not of what is near
   DEPTH_OF_FIELD,
-  // Puts the indirect light together. codes: guarded, guarded and without sparks. Also without it on rough surfaces,
-  // or on glossy ones, for light without any history, and without any of it. The three that leave something out again,
-  // for light without any history. Without the reflections, and without the highlight of the bounce light on glossy
-  // surfaces, for light without any history. With that highlight capped, for light without any history. With the bounce
-  // light of glossy surfaces held to what their surroundings usually get, for light without any history.
+  // Puts the indirect light together.
   INDIRECT_LIGHT,
-  // Traces bounce light. codes: with rays that start outside of the thing they belong to. Only with the debug tools: writing
-  // down what each ray hits. Rays that pass through particles: as the game starts them and outside.
+  // Traces bounce light.
   BOUNCE_RAYS,
-  // What bounce rays hit. codes: guarded, guarded and with all that is told above. Only with the debug tools: writing down
-  // the light at each hit. With lamp light blurred, and its dump.
+  // What bounce rays hit.
   BOUNCE_HITS,
-  // What reflection rays hit. codes: guarded, guarded and with all that is told above, the same through particles, with
-  // soft light from small lamps, and with both. The game's and the four with the fix again, also writing down the distance;
-  // those four trace as many rays per pixel as their constants say.
-  // Only with the debug tools: the four with the fix writing down the light at each hit.
+  // What reflection rays hit.
   REFLECTION_HITS,
-  // codes: without and with motion vectors. The same with rays first, and with rays first on the weapon too. All six
-  // again with rays for rough metal where the screen has nothing for it.
+  // Traces reflections.
   REFLECTION_TRACE,
   // Where the game looks for reflections in water. codes: a ray for every pixel
   WATER_RAYS,
   // codes: rays first
   WATER,
-  // The lamps and fires. codes: what is close to the camera shadows itself. Also, as the game has them: none, without what
-  // dims them by their surroundings, without those that only fill.
+  // The lamps and fires.
   LOCAL_LIGHTS,
-  // Puts the light on the surfaces, and blurs it on skin. codes: guarded, without the blur, for light without any history:
-  // neither held to its neighbors nor blurred into dots
+  // Puts the light on the surfaces, and blurs it on skin.
   SKIN,
 };
 
@@ -325,8 +275,7 @@ struct MotionVectors {
 
 static renodx::utils::data::ParallelFlatHashMap<uint64_t, PatchedPipeline, std::shared_mutex> patched_pipelines;
 
-// The variants of a compute pass, built away from the game's threads: compiled inside its pipeline creation, they held
-// up its loading until it crashed. The game's own pass runs until they are there. A job holds a reference to the layout.
+// Built off the game's threads: compiled in its pipeline creation, they stalled loading until it crashed.
 struct VariantJob {
   reshade::api::device* device = nullptr;
   reshade::api::pipeline original = {0};
@@ -504,8 +453,7 @@ static reshade::api::pipeline SelectPipeline(const PatchedPipeline& patched) {
       if (ray_reconstruction::UsesRawLight()) {
         selected = patched.variants[1];
       } else if (smoke_blur_fix != 0.f && ray_reconstruction::is_everything_blurred.load()) {
-        // Windows and glass are in the layer of the particles as well, and it has no depth: where only the background is
-        // blurred, they would be too.
+        // Glass is in the particle layer, which has no depth: it would be blurred with the background.
         selected = patched.variants[0];
       }
       break;
@@ -551,8 +499,7 @@ static reshade::api::pipeline SelectPipeline(const PatchedPipeline& patched) {
   return (selected.handle != 0 ? selected : patched.original);
 }
 
-// For code that has bound something else in between. Never the variant with
-// motion vectors, as they may not be bound.
+// For code that bound something else in between; never the motion vector variant.
 static reshade::api::pipeline GetBoundPipeline(reshade::api::pipeline original) {
   PatchedPipeline patched;
   if (!patched_pipelines.if_contains(original.handle, [&patched](const auto& entry) { patched = entry.second; })) {
@@ -687,8 +634,7 @@ static void OnInitPipeline(reshade::api::device* device, reshade::api::pipeline_
 
   const bool has_injected_params = pipeline_tracking::injected_layouts.contains(layout.handle);
   PatchedPipeline patched = {.kind = patched_shader->kind, .hash = hash, .original = pipeline, .layout = layout};
-  // A compute pass alone is built again from nothing but its shader, later. ReShade adds the dynamic states, none for
-  // compute passes, to every pipeline.
+  // A compute pass alone is built again later from its shader.
   const bool is_queued = subobject->type == reshade::api::pipeline_subobject_type::compute_shader
                          && std::ranges::all_of(stock_subobjects, [&](const auto& candidate) {
                               return &candidate == &*subobject
@@ -805,8 +751,7 @@ static void OnBindPipeline(reshade::api::command_list* cmd_list, reshade::api::p
 
   const auto selected = SelectPipeline(patched);
   if (selected.handle == patched.original.handle) return;
-  // Bound natively: ReShade's own bind would also set topology and blend state
-  // the game did not ask for.
+  // Bound natively: ReShade's bind would also set topology and blend state.
   reinterpret_cast<ID3D12GraphicsCommandList*>(cmd_list->get_native())
       ->SetPipelineState(reinterpret_cast<ID3D12PipelineState*>(selected.handle));
   if (patched.kind == PassKind::REFLECTION_TRACE || patched.kind == PassKind::LIGHT_BLUR
@@ -839,8 +784,7 @@ static bool EnsureBuffer(reshade::api::device* device, uint64_t byte_size, Motio
   return true;
 }
 
-// A buffer decays to the common state between submissions, from which it was
-// promoted to be written. Its readers may follow in the same one.
+// A buffer decays to common between submissions; its readers may follow in the same one.
 static void MakeReadable(ID3D12GraphicsCommandList* native_list, const MotionVectors::Buffer& buffer) {
   const D3D12_RESOURCE_BARRIER barrier = {
       .Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION,
@@ -854,8 +798,7 @@ static void MakeReadable(ID3D12GraphicsCommandList* native_list, const MotionVec
   native_list->ResourceBarrier(1, &barrier);
 }
 
-// Just before a light history pass, whose bindings the copy shader shares. The
-// game's root arguments stay untouched.
+// Just before a light history pass, whose bindings the copy shader shares.
 static void CopyMotionVectors(reshade::api::command_list* cmd_list, const PatchedPipeline& pass,
                                                 uint32_t group_count_x, uint32_t group_count_y) {
   reshade::api::pipeline measured = {0};

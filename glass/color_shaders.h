@@ -1,9 +1,6 @@
 /*
  * Copyright (C) 2026
  * SPDX-License-Identifier: MIT
- *
- * The pixel shaders LC_forward and LC_forward_B of the game, which draw glass and what is like it: the first part of the
- * checksum in each, in order.
  */
 
 #pragma once
