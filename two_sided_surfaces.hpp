@@ -42,7 +42,7 @@ constexpr size_t MAX_VIEWPORTS = D3D12_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER
 // Until the GPU is done with a copy of another size.
 constexpr uint64_t RETIRE_FRAME_COUNT = 8;
 
-static float is_enabled = 1.f;
+static float is_enabled = 0.f;
 
 // What the game set last in the list, put back after the pass.
 struct __declspec(uuid("7b6d59dd-bec7-4c2b-a4c8-3fce91c1c483")) CommandListData {
@@ -395,11 +395,12 @@ static renodx::utils::settings::Settings settings = {
         .key = "TwoSidedSurfaceFix",
         .binding = &is_enabled,
         .value_type = renodx::utils::settings::SettingValueType::BOOLEAN,
-        .default_value = 1.f,
         .label = "Two-sided surface fix",
         .section = menu::FIXES,
-        .tooltip = "Thin two-sided surfaces such as metal sheets no longer flicker with dark triangles.\n"
-                   "Some right next to a torch or lamp still do.",
+        // Off and locked until it works next to lamps too.
+        .tooltip = "WIP, off for now: thin two-sided surfaces such as metal sheets flicker with dark triangles.",
+        .is_enabled = [] { return false; },
+        .parse = [](float /*value*/) { return 0.f; },
         .is_global = true,
     },
 };
