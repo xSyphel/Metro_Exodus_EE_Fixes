@@ -126,7 +126,7 @@ static renodx::utils::settings::Settings settings = {
         .value_type = renodx::utils::settings::SettingValueType::INTEGER,
         .default_value = 0.f,
         .label = "Texture pool size",
-        .section = menu::IMPROVEMENTS,
+        .section = menu::RENDERING,
         .tooltip = "Raises how many high resolution textures the game keeps in memory, for fewer blurry or late loading\n"
                    "textures.\n"
                    "Extra video memory (estimate): 2x 1.5 GB, 4x 4.5 GB, 8x 10.6 GB. Choose less when the memory below is full.\n"

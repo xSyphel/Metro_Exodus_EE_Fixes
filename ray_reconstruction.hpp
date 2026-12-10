@@ -932,7 +932,7 @@ static renodx::utils::settings::Settings settings = {
         .value_type = renodx::utils::settings::SettingValueType::BOOLEAN,
         .default_value = 0.f,
         .label = "DLSS ray reconstruction",
-        .section = menu::IMPROVEMENTS,
+        .section = menu::RENDERING,
         .tooltip = "Replaces DLSS super resolution and the game's denoiser with NVIDIA's neural denoiser, for sharper and faster\n"
                    "reacting ray traced light and reflections.\n"
                    "Needs DLSS in the game's settings and nvngx_dlssd.dll in the game folder.",
@@ -944,7 +944,7 @@ static renodx::utils::settings::Settings settings = {
         .value_type = renodx::utils::settings::SettingValueType::INTEGER,
         .default_value = 0.f,
         .label = "Ray reconstruction model",
-        .section = menu::IMPROVEMENTS,
+        .section = menu::RENDERING,
         .tooltip = ngx::GetTooltip("Ray reconstruction models:", MODELS)
                    + "\n\nA nvngx_dlssd.dll without the model uses its own default.",
         .labels = ngx::GetLabels(MODELS),
@@ -952,7 +952,7 @@ static renodx::utils::settings::Settings settings = {
     },
     new renodx::utils::settings::Setting{
         .value_type = renodx::utils::settings::SettingValueType::CUSTOM,
-        .section = menu::IMPROVEMENTS,
+        .section = menu::RENDERING,
         .on_draw = [] {
           if (mode != 0.f) {
             ImGui::TextDisabled("%s", MODELS[std::min(static_cast<size_t>(model), MODELS.size() - 1)].description.c_str());

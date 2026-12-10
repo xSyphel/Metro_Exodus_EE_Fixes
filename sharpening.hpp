@@ -201,7 +201,7 @@ static renodx::utils::settings::Settings settings = {
         .value_type = renodx::utils::settings::SettingValueType::FLOAT,
         .default_value = 0.f,
         .label = "AMD RCAS sharpness",
-        .section = menu::IMPROVEMENTS,
+        .section = menu::RENDERING,
         .tooltip = "Sharpens the output image. Up to 100 % AMD's RCAS, which limits itself in dark and flat areas; above that\n"
                    "a stronger pass that stays within the darkest and brightest of the neighboring pixels, so edges get no\n"
                    "halos.",

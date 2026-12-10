@@ -610,7 +610,7 @@ static renodx::utils::settings::Settings settings = {
         .value_type = renodx::utils::settings::SettingValueType::BOOLEAN,
         .default_value = 1.f,
         .label = "Ray traced sun shadows",
-        .section = menu::IMPROVEMENTS,
+        .section = menu::RENDERING,
         .tooltip = "Adds ray traced shadows of the sun and moon to the shadow maps, for small and distant objects that they\n"
                    "miss.",
         .is_global = true,
@@ -621,7 +621,7 @@ static renodx::utils::settings::Settings settings = {
         .value_type = renodx::utils::settings::SettingValueType::BOOLEAN,
         .default_value = 1.f,
         .label = "PCSS sun shadows",
-        .section = menu::IMPROVEMENTS,
+        .section = menu::RENDERING,
         .tooltip = "Percentage closer soft shadows: sun shadows are sharp at the contact and become softer with the distance to\n"
                    "the object, instead of a fixed blur.",
         .is_enabled = IsEnabled,

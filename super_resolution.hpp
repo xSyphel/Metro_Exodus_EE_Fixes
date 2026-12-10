@@ -224,7 +224,7 @@ static renodx::utils::settings::Settings settings = {
         .value_type = renodx::utils::settings::SettingValueType::INTEGER,
         .default_value = 0.f,
         .label = "DLSS model type",
-        .section = menu::IMPROVEMENTS,
+        .section = menu::RENDERING,
         .tooltip = "Game: what the game or the NVIDIA app chooses.\n"
                    "CNN: older convolutional networks, light and soft.\n"
                    "Transformer: newer networks, sharper and heavier.\n\n"
@@ -238,7 +238,7 @@ static renodx::utils::settings::Settings settings = {
         .value_type = renodx::utils::settings::SettingValueType::INTEGER,
         .default_value = 2.f,
         .label = "DLSS model",
-        .section = menu::IMPROVEMENTS,
+        .section = menu::RENDERING,
         .tooltip = ngx::GetTooltip("DLSS models:", CNN_MODELS) + "\n\nHas no effect when using ray reconstruction.",
         .labels = ngx::GetLabels(CNN_MODELS),
         .is_global = true,
@@ -250,7 +250,7 @@ static renodx::utils::settings::Settings settings = {
         .value_type = renodx::utils::settings::SettingValueType::INTEGER,
         .default_value = 1.f,
         .label = "DLSS model",
-        .section = menu::IMPROVEMENTS,
+        .section = menu::RENDERING,
         .tooltip = ngx::GetTooltip("DLSS models:", TRANSFORMER_MODELS) + "\n\nHas no effect when using ray reconstruction.",
         .labels = ngx::GetLabels(TRANSFORMER_MODELS),
         .is_global = true,
@@ -258,7 +258,7 @@ static renodx::utils::settings::Settings settings = {
     },
     new renodx::utils::settings::Setting{
         .value_type = renodx::utils::settings::SettingValueType::CUSTOM,
-        .section = menu::IMPROVEMENTS,
+        .section = menu::RENDERING,
         .on_draw = [] {
           if (const auto* model = GetModel(); model != nullptr) {
             ImGui::TextDisabled("%s", model->description.c_str());

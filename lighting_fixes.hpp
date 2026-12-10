@@ -1123,7 +1123,7 @@ static renodx::utils::settings::Settings settings = {
         .value_type = renodx::utils::settings::SettingValueType::INTEGER,
         .default_value = 1.f,
         .label = "Fine shadows",
-        .section = menu::IMPROVEMENTS,
+        .section = menu::RENDERING,
         .tooltip = "Adds screen space contact shadows from the sun, lamps and fires, which the shadow maps are too coarse for.\n"
                    "Weapon: held weapon and hands only. Everything: the whole scene, costs performance with many lamps in view.",
         .labels = {"Off", "Weapon", "Everything"},
@@ -1135,7 +1135,7 @@ static renodx::utils::settings::Settings settings = {
         .value_type = renodx::utils::settings::SettingValueType::INTEGER,
         .default_value = 0.f,
         .label = "Prioritize ray traced reflections",
-        .section = menu::IMPROVEMENTS,
+        .section = menu::RENDERING,
         .tooltip = "Uses ray tracing instead of screen space reflections wherever rays reach (96 m), so that reflections no\n"
                    "longer break at screen borders or behind objects. Water is done by the Water reflection fix.\n"
                    "Needs ray traced reflections in the game's settings, costs performance.",
@@ -1148,7 +1148,7 @@ static renodx::utils::settings::Settings settings = {
         .value_type = renodx::utils::settings::SettingValueType::INTEGER,
         .default_value = 1.f,
         .label = "Reflection rays per pixel",
-        .section = menu::IMPROVEMENTS,
+        .section = menu::RENDERING,
         .tooltip = "Less noisy reflections at the cost of performance. Only with ray reconstruction.",
         .labels = {"1 (game)", "2", "4"},
         .is_global = true,

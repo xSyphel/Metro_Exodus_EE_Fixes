@@ -114,7 +114,7 @@ static void OnPresent(reshade::api::command_queue* queue, reshade::api::swapchai
 static renodx::utils::settings::Settings settings = {
     new renodx::utils::settings::Setting{
         .value_type = renodx::utils::settings::SettingValueType::CUSTOM,
-        .section = menu::IMPROVEMENTS,
+        .section = menu::RENDERING,
         .on_draw = [] {
           const std::shared_lock lock(state.mutex);
           if (state.current.budget == 0.) return false;
