@@ -186,6 +186,8 @@ static std::atomic<bool> is_locked = false;
 static thread_local bool is_in_dlss_call = false;
 
 static float input_fixes = 1.f;
+// Added to the game's negative texture LOD bias, which only matches the render size.
+static float texture_lod_bias = -1.f;
 
 static void Log(const std::string& message, reshade::log::level level = reshade::log::level::info) {
   reshade::log::message(level, ("metroexodusdlss: " + message).c_str());
@@ -562,6 +564,13 @@ static bool OnCreatePipeline(reshade::api::device* device, reshade::api::pipelin
   return true;
 }
 
+// The game makes its texture samplers when a level loads.
+static bool OnCreateSampler(reshade::api::device* /*device*/, reshade::api::sampler_desc& desc) {
+  if (texture_lod_bias == 0.f || desc.mip_lod_bias >= 0.f) return false;
+  desc.mip_lod_bias += texture_lod_bias;
+  return true;
+}
+
 static void OnDestroyDevice(reshade::api::device* device) {
   if (device->get_api() != reshade::api::device_api::d3d12) return;
   const std::unique_lock lock(input_pass.mutex);
@@ -629,6 +638,7 @@ static void Attach() {
     return game_base != 0 && *reinterpret_cast<const volatile int32_t*>(game_base + DLSS_SETTING_RVA) == 0;
   };
   reshade::register_event<reshade::addon_event::create_pipeline>(OnCreatePipeline);
+  reshade::register_event<reshade::addon_event::create_sampler>(OnCreateSampler);
   reshade::register_event<reshade::addon_event::present>(OnPresent);
   reshade::register_event<reshade::addon_event::destroy_device>(OnDestroyDevice);
 }
@@ -643,6 +653,7 @@ static void Detach(bool is_process_ending) {
     }
   }
   reshade::unregister_event<reshade::addon_event::create_pipeline>(OnCreatePipeline);
+  reshade::unregister_event<reshade::addon_event::create_sampler>(OnCreateSampler);
   reshade::unregister_event<reshade::addon_event::present>(OnPresent);
   reshade::unregister_event<reshade::addon_event::destroy_device>(OnDestroyDevice);
   if (real_create_target != nullptr && !is_process_ending) {
