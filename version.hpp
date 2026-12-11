@@ -8,7 +8,7 @@
 namespace metroexodus::version {
 
 // Counted up with every build that is run.
-#define METROEXODUS_BUILD "144"
+#define METROEXODUS_BUILD "154"
 
 constexpr const char* BUILD_LABEL = "Build " METROEXODUS_BUILD;
 
