@@ -102,11 +102,11 @@ constexpr size_t DESCRIPTOR_SET_COUNT = 6;
 constexpr uint32_t GROUP_SIZE = 8;
 // Measured with nvngx_dlssd.dll 310.9.16. C is the same as B, and what comes after F makes no image.
 static const std::array<ngx::Model, 5> MODELS = {{
-    {.label = "A", .preset = 1, .description = "CNN. Calm and soft, the lightest."},
-    {.label = "B", .preset = 2, .description = "CNN. As light as A, sharper, slightly noisier."},
-    {.label = "D", .preset = 4, .description = "1st generation transformer. Sharper than A and B, heavier."},
-    {.label = "E", .preset = 5, .description = "1st generation transformer. Smoothest, heavier. Light that went out stays visible for long."},
-    {.label = "F", .preset = 6, .description = "2nd generation transformer. Most detail, the most stable, heavier. The default."},
+    {.label = "A", .preset = 1, .description = "CNN. Soft, the fastest."},
+    {.label = "B", .preset = 2, .description = "CNN. As fast as A, sharper, more noisy."},
+    {.label = "D", .preset = 4, .description = "1st gen transformer. Sharper than A and B. Currently most stable"},
+    {.label = "E", .preset = 5, .description = "1st gen transformer. Smoothest. Reacts slower to light changes."},
+    {.label = "F", .preset = 6, .description = "2nd gen transformer. Most detailand image stability, slowest. Has some issues."},
 }};
 // Where the shader reads what the reflection rays wrote.
 constexpr uint32_t DISTANCE_BUFFER_REGISTER = INPUT_COUNT + 1;
