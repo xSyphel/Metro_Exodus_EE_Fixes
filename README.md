@@ -1,31 +1,28 @@
 An add-on for [ReShade](https://reshade.me) that brings DLSS Ray Reconstruction, ray traced sun shadows and various fixes to Metro Exodus Enhanced Edition.
 
+## Important note
+
+This addon is WIP and is quite early in development towards an actually stable version. The current state is playable but far from bug free. Check the known issues section for more info. This mod will have a performance impact at it's current stage in development. 
+
 ## Features
 
 **Rendering**
-- **DLSS Ray Reconstruction:** replaces the game's denoiser with NVIDIA's, for sharper and faster reacting ray traced
-  light and reflections.
+- **DLSS Ray Reconstruction:** replaces the game's denoiser with NVIDIA's, for sharper and faster reacting ray traced light and reflections.
 - **DLSS models:** choose the DLSS upscaler's model, CNN or transformer and different models. (Only works when Ray Reconstruction is off)
-- **Ray traced sun shadows:** rays towards the sun and moon within 180m add the shadows of small objects that the
-  shadow maps miss.
+- **Ray traced sun shadows:** rays towards the sun and moon within 180m add the shadows of small objects that the shadow maps miss.
 - **Soft sun shadows (PCSS):** sun shadows are sharp where an object touches a surface and get softer further away.
-  Only works with ray traced sun shadows.
-- **Screen space shadows:** the held weapon and hands get shadows from the sun and lamps, approximated from what is on
-  screen. With Everything, the whole scene also gets short sun shadows, and ray traced lamp and fire shadows up to 1.6 m.
-- **Prioritize ray traced reflections:** glossy surfaces use ray traced reflections instead of screen space ones, so
-  reflections no longer break at the screen borders or behind objects. Screen space is kept only for things beyond 96 m.
-- **Larger texture pool:** more high resolution textures loaded at once (2x, 4x or 8x), with a video memory readout to
-  pick a size that fits your card.
+Only works with ray traced sun shadows.
+- **Screen space shadows:** the held weapon and hands get shadows from the sun and lamps, approximated from what is on screen. With Everything, the whole scene also gets short sun shadows, and ray traced lamp and fire shadows up to 1.6 m.
+- **Prioritize ray traced reflections:** glossy surfaces use ray traced reflections instead of screen space ones, so reflections no longer break at the screen borders or behind objects. Screen space is kept only for things beyond 96 m.
+- **Larger texture pool:** more high resolution textures loaded at once (2x, 4x or 8x), with a video memory readout to pick a size that fits your card.
 
 **Display and Latency**
 - **Borderless fullscreen:** fullscreen runs as a borderless window, for quicker alt-tabbing.
 - **NVIDIA Reflex:** On or On + Boost, for lower input latency.
 
 **Bug Fixes**
-- **Bounce light fix:** bounce light on characters and bumpy surfaces no longer comes out wrong because of the
-  simplified ray tracing geometry, and it reacts faster to changes in light.
-- **Rays through flames and smoke:** flames and smoke no longer block rays or show up as bright flickering rays, in
-  bounce light and/or reflections.
+- **Bounce light fix:** bounce light on characters and bumpy surfaces no longer comes out wrong because of the simplified ray tracing geometry, and it reacts faster to changes in light.
+- **Rays through flames and smoke:** flames and smoke no longer block rays or show up as bright flickering rays, in bounce light and/or reflections.
 - **Soft light from small lamps:** small lamps like candles no longer cause flickering rays in the dark.
 - **Glossy dot fix:** glossy surfaces no longer get bright rays. Needs ray reconstruction to be enabled.
 - **Screen space reflection fix:** screen space reflections follow moving objects and fade out at the screen borders instead of turning black.
@@ -38,14 +35,24 @@ An add-on for [ReShade](https://reshade.me) that brings DLSS Ray Reconstruction,
 - **Far shadows in scopes:** sun shadows no longer end in a visible line when aiming through a scope.
 - **Shadows from behind the camera:** shadows of objects behind you no longer flicker or vanish.
 - **Windshield fix:** windshields no longer smear what is behind them while driving.
-- **DLSS fixes:** DLSS gets 16-bit color instead of 11-bit. Motion vectors are corrected for hands, people, heat haze and
-  wavy glass, and added for plants in the wind. The history is reset at camera cuts.
+- **DLSS fixes:** DLSS gets 16-bit color instead of 11-bit. Motion vectors are corrected for hands, people, heat haze and wavy glass, and added for plants in the wind. The history is reset at camera cuts.
 - **Poster and dirt flicker fix:** posters, dirt and stains on walls no longer flicker.
 - **Invalid pixel value fix:** rare corrupted values can no longer spread and turn the terrain or the screen black.
 - **PhysX fix:** debris such as broken planks and train barricades no longer freezes in mid-air. (needs testing)
 
 Every listed fix and feature can be turned on or off on its own.
 
+## Known Issues
+
+- The 4x scope dark tint on the glass fails to follow camera movement on RR preset F.
+- The dirt texture on 4x scope smears when camera moves.
+- The heat effect that is seen in Volga map appears as a ripple on the ground when standing still with RR preset F.
+- Original game bug: Some double sided meshes have flickering (seen in Volga).
+- Light slightly leaks into a closed room through corners in very specific locations that have poor geometry / build.
+- During sunrises (and maybe sunsets?) some interiors may have speck like reflections of light in cracks.
+- Original game bug: Light tends to stay temporarily accumilated in stray spots.
+- Some candles (and maybe specific light sources?) may have reduced brightness as side effect of fixing uneven ray brightness.
+- The red light of a scope during the paused menu appears brighter than it should.
 
 ## Requirements
 
