@@ -898,7 +898,7 @@ static bool Evaluate(EvaluateFunction evaluate, ID3D12GraphicsCommandList* cmd_l
   cmd_list->ResourceBarrier(1, &written_barrier);
   const auto transition_guides = [&](D3D12_RESOURCE_STATES before, D3D12_RESOURCE_STATES after) {
     for (size_t index = 0; index < GUIDE_FORMATS.size(); ++index) {
-      if ((guides & (1u << index)) != 0) Transition(cmd_list, std::span(&feature.guides[index], 1), before, after);
+      if ((guides & (1u << index)) != 0) Transition(cmd_list, std::span(feature.guides).subspan(index, 1), before, after);
     }
   };
   transition_guides(D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);

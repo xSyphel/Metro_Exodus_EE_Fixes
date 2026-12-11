@@ -328,7 +328,7 @@ static float lamp_blur = 2.f;
 static float light_test = 0.f;
 static float ssr_fix = 1.f;
 static float reflection_light_fix = 1.f;
-// Reflection rays hitting a back face see that side lit.
+// Reflection rays hitting a back face see that side lit. Not in public for now.
 static float back_face_fix = 0.f;
 // 1, 2 or 4 reflection rays per pixel, with ray reconstruction.
 static float reflection_rays = 1.f;
@@ -1297,17 +1297,6 @@ static renodx::utils::settings::Settings settings = {
         .tooltip = "Lamps and the sun light surfaces seen in ray traced reflections correctly, and reflections in dark places no\n"
                    "longer glow with sky light that isn't there.\n"
                    "Rays through flames and smoke and Soft light from small lamps need it for reflections.",
-        .is_global = true,
-    },
-    new renodx::utils::settings::Setting{
-        .key = "ReflectionBackFaceFix",
-        .binding = &back_face_fix,
-        .value_type = renodx::utils::settings::SettingValueType::BOOLEAN,
-        .default_value = 0.f,
-        .label = "Reflections through walls fix",
-        .section = menu::FIXES,
-        .tooltip = "Reflection rays that reach the back of a wall show the side of it they see, not the sunlit outside: fewer\n"
-                   "bright dots of sunlight in reflections in dark rooms. Needs the Reflection lighting fix.",
         .is_global = true,
     },
     new renodx::utils::settings::Setting{
