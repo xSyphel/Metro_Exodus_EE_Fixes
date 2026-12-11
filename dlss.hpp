@@ -95,10 +95,8 @@ constexpr size_t FOCUS_INDEX = 1;
 constexpr size_t FAR_INDEX = 2;
 // With a far below or a focus above, what is close to the player is blurred.
 constexpr float MAX_BLURRED_FAR = 150.f;
-// With a scope or binoculars aimed far it is thousands of meters.
+// With a scope or binoculars it is thousands of meters.
 constexpr float MAX_MENU_FAR = 100.f;
-// Of the focus: the main menu's near is at most 0.18 of it, a scope aimed close has about 0.6.
-constexpr float MAX_MENU_NEAR_SHARE = 0.4f;
 constexpr float MIN_BLURRED_FOCUS = 1.f;
 // Below this share of the player's field of view it is a scope or binoculars.
 constexpr float ZOOM = 0.75f;
@@ -367,13 +365,11 @@ static bool IsZoomed() {
          < *reinterpret_cast<const volatile float*>(game_base + BASE_FIELD_OF_VIEW_RVA) * ZOOM;
 }
 
-// The main menu has a near-far blur with almost no near blur. False with other game builds.
+// The main menu is zoomed with a near far blur. False with other game builds.
 static bool IsInMainMenu() {
   if (game_base == 0) return false;
-  std::array<float, 3> depth_of_field;
-  std::memcpy(depth_of_field.data(), reinterpret_cast<const void*>(game_base + DEPTH_OF_FIELD_RVA), sizeof(depth_of_field));
-  return IsZoomed() && depth_of_field[FAR_INDEX] > 0.f && depth_of_field[FAR_INDEX] < MAX_MENU_FAR
-         && depth_of_field[NEAR_INDEX] < depth_of_field[FOCUS_INDEX] * MAX_MENU_NEAR_SHARE;
+  const float far_blur = *reinterpret_cast<const volatile float*>(game_base + DEPTH_OF_FIELD_RVA + (FAR_INDEX * sizeof(float)));
+  return IsZoomed() && far_blur > 0.f && far_blur < MAX_MENU_FAR;
 }
 
 // Before every DLSS call, for which the game sets all of these parameters again.

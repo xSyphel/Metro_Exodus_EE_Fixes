@@ -36,7 +36,6 @@
 #include "./rt_shadows.hpp"
 #include "./super_resolution.hpp"
 #include "./textures.hpp"
-#include "./two_sided_surfaces.hpp"
 #include "./version.hpp"
 #include "./video_memory.hpp"
 
@@ -222,7 +221,6 @@ BOOL APIENTRY DllMain(HMODULE h_module, DWORD fdw_reason, LPVOID lpv_reserved) {
       metroexodus::dlss::Detach(lpv_reserved != nullptr);
       metroexodus::super_resolution::Detach();
       metroexodus::ray_reconstruction::Detach();
-      metroexodus::two_sided_surfaces::Detach();
       metroexodus::decals::Detach();
       metroexodus::physics::Detach(lpv_reserved != nullptr);
       metroexodus::glass::Detach();
@@ -241,8 +239,7 @@ BOOL APIENTRY DllMain(HMODULE h_module, DWORD fdw_reason, LPVOID lpv_reserved) {
                                         &metroexodus::super_resolution::settings,
                                         &metroexodus::rt_shadows::settings, &metroexodus::lighting_fixes::settings,
                                         &metroexodus::glass::settings, &metroexodus::dlss::settings,
-                                        &metroexodus::decals::settings, &metroexodus::two_sided_surfaces::settings,
-                                        &metroexodus::physics::settings,
+                                        &metroexodus::decals::settings, &metroexodus::physics::settings,
                                         &metroexodus::textures::settings, &metroexodus::video_memory::settings,
                                         &metroexodus::dlss_view::settings,
                                        }) {
@@ -281,7 +278,6 @@ BOOL APIENTRY DllMain(HMODULE h_module, DWORD fdw_reason, LPVOID lpv_reserved) {
     metroexodus::super_resolution::Attach();
     metroexodus::dlss::Attach();
     metroexodus::decals::Attach();
-    metroexodus::two_sided_surfaces::Attach();
     metroexodus::dlss_view::Attach();
     metroexodus::reflex::Attach();
     metroexodus::video_memory::Attach();
