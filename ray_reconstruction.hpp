@@ -275,6 +275,7 @@ static float missed_ray_distance = 1.f;
 // Reflection distance on water.
 static float water_reflection_distance = 0.f;
 static float depth_of_field_guide = 1.f;
+static float color_before_transparency = 0.f;
 
 static void Log(const std::string& message, reshade::log::level level = reshade::log::level::info) {
   reshade::log::message(level, ("metroexodusrr: " + message).c_str());
@@ -306,8 +307,8 @@ static void Pause(const char* reason) {
 
 // A bit per guide.
 static uint32_t GetGuides() {
-  uint32_t guides = (depth_of_field_guide != 0.f ? 1u << DEPTH_OF_FIELD_GUIDE : 0u);
-  return guides;
+  return (depth_of_field_guide != 0.f ? 1u << DEPTH_OF_FIELD_GUIDE : 0u)
+         | (color_before_transparency != 0.f ? 1u << BEFORE_TRANSPARENCY_GUIDE : 0u);
 }
 
 // Without an address while nothing is to be written.
@@ -1050,6 +1051,17 @@ static renodx::utils::settings::Settings settings = {
         .section = menu::FIXES,
         .tooltip = "Ray reconstruction learns how far away what water reflects is, instead of keeping the distance of the\n"
                    "ground under the water. Needs ray reconstruction, and for all of the water the Water reflection fix.",
+        .is_global = true,
+    },
+    new renodx::utils::settings::Setting{
+        .key = "ColorBeforeTransparency",
+        .binding = &color_before_transparency,
+        .value_type = renodx::utils::settings::SettingValueType::BOOLEAN,
+        .default_value = 0.f,
+        .label = "Image without smoke for ray reconstruction",
+        .section = menu::FIXES,
+        .tooltip = "Ray reconstruction gets the image before smoke, dust and glass, against smearing and ghosting.\n"
+                   "Models E and F. With model F the tint of scope lenses can lag behind when turning.",
         .is_global = true,
     },
 };
