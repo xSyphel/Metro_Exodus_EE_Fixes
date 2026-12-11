@@ -105,6 +105,8 @@ constexpr size_t STEADY_BLUR_VARIANT = 2;
 constexpr size_t RAW_COMPOSITE_VARIANT = 4;
 // Reads light_level.cs's levels through the appended root parameter.
 constexpr size_t GLOSSY_CAP_VARIANT = 12;
+// What a pixel's glossy light may be at most, times the squared mean of the roots of its neighbors'.
+constexpr float SPARKLE_LIMIT = 2.5f;
 constexpr size_t NO_BOUNCE_LIGHT_VARIANT = 5;
 constexpr size_t RAW_TEST_VARIANTS = 6;
 constexpr size_t RAW_GLOSSY_TEST_VARIANTS = 9;
@@ -307,6 +309,7 @@ static float reflection_light_fix = 1.f;
 // 1, 2 or 4 reflection rays per pixel, with ray reconstruction.
 static float reflection_rays = 1.f;
 static float glossy_fix = 1.f;
+static float sparkle_fix = 1.f;
 static float rays_first = 0.f;
 static float water_fix = 1.f;
 // Off, the held weapon, or everything. Also those of the sun in rt_shadows.hpp.
@@ -407,7 +410,8 @@ static reshade::api::pipeline SelectPipeline(const PatchedPipeline& patched) {
       } else if (ray_reconstruction::UsesRawLight() && IsLightTest(LightTest::CAPPED_HIGHLIGHT)) {
         selected = patched.variants[RAW_GLOSSY_TEST_VARIANTS + 2];
       } else if (ray_reconstruction::UsesRawLight()) {
-        const bool is_capped = glossy_fix != 0.f && patched.variants[GLOSSY_CAP_VARIANT].handle != 0 && HasLevels();
+        const bool is_capped = (glossy_fix != 0.f || sparkle_fix != 0.f) && patched.variants[GLOSSY_CAP_VARIANT].handle != 0
+                               && HasLevels();
         selected = patched.variants[is_capped ? GLOSSY_CAP_VARIANT : RAW_COMPOSITE_VARIANT];
       } else if (bounce_fix != 0.f) {
         selected = patched.variants[1];
@@ -966,8 +970,10 @@ static void BindLevels(reshade::api::command_list* cmd_list, const PatchedPipeli
   }
   auto* native_list = reinterpret_cast<ID3D12GraphicsCommandList*>(cmd_list->get_native());
   if (has_injected && level_address != 0) {
-    // K (huge: none), the gloss where the cap fades in, the reflection filter's width (0: off), the scale of all bounce light.
-    const std::array<float, 4> constants = {(glossy_fix != 0.f ? 3.f : 1e30f), 0.3f, 0.f, 1.f};
+    // K (huge: none), the gloss where the cap fades in, the reflection filter's width (0: off), the scale of all bounce light,
+    // the sparkle fix's K (0: off).
+    const std::array<float, 8> constants = {(glossy_fix != 0.f ? 3.f : 1e30f), 0.3f, 0.f, 1.f,
+                                            (sparkle_fix != 0.f ? SPARKLE_LIMIT : 0.f)};
     native_list->SetComputeRootShaderResourceView(injected.read_buffer, level_address);
     native_list->SetComputeRoot32BitConstants(injected.constants, static_cast<UINT>(constants.size()), constants.data(), 0);
   } else {
@@ -1132,6 +1138,17 @@ static renodx::utils::settings::Settings settings = {
         .label = "Glossy dot fix",
         .section = menu::FIXES,
         .tooltip = "Glossy surfaces no longer get bright rays. Needs ray reconstruction to be enabled.",
+        .is_global = true,
+    },
+    new renodx::utils::settings::Setting{
+        .key = "ReflectionSparkleFix",
+        .binding = &sparkle_fix,
+        .value_type = renodx::utils::settings::SettingValueType::BOOLEAN,
+        .default_value = 1.f,
+        .label = "Reflection sparkle fix",
+        .section = menu::FIXES,
+        .tooltip = "Rough surfaces no longer sparkle with single bright reflection pixels, such as the undersides of gas\n"
+                   "cylinders or flat grass in sunlight. Needs ray reconstruction to be enabled.",
         .is_global = true,
     },
     new renodx::utils::settings::Setting{
