@@ -36,6 +36,18 @@ cbuffer Constants : register(b0) {
   float2 view_extent;
   uint has_glass;
   uint has_glass_history;
+  uint2 render_size;
+  float depth_scale;
+  float depth_offset;
+  uint has_weapon_history;
+  float2 near_blur;
+  uint has_shown_glass;
+  float2 jitter;
+  // What the sky reflects from: NVIDIA's value for it, or zero.
+  float sky_reflection_distance;
+  uint padding;
+  // Rows that turn a view space normal into the space of the normals given to ray reconstruction.
+  float4 normal_to_world[3];
 }
 
 // From the pass that applies the haze.
@@ -70,6 +82,10 @@ float3 GetSpecularAlbedo(float3 specular, float roughness, float n_dot_v) {
   return saturate(specular * ab.x + ab.y);
 }
 
+float3 ToGuideSpace(float3 normal) {
+  return float3(dot(normal_to_world[0].xyz, normal), dot(normal_to_world[1].xyz, normal), dot(normal_to_world[2].xyz, normal));
+}
+
 float3 Expand(float3 color) {
   color = max(0.f, color);
   return all(isfinite(color)) ? color / (1.f - min(dot(color, LUMA), MAX_BRIGHTNESS)) : 0.f;
@@ -96,7 +112,7 @@ void main(uint3 id : SV_DispatchThreadID) {
   if (is_sky) {
     // The game never clears its surfaces under the sky: ray reconstruction would hold the old shapes.
     specular_albedo[id.xy] = float4(0.f, 0.f, 0.f, 1.f);
-    normal_roughness[id.xy] = float4(-direction, 1.f);
+    normal_roughness[id.xy] = float4(ToGuideSpace(-direction), 1.f);
   } else {
     const float4 surface = game_normal[source];
     const float3 stored_normal = surface.xyz * 2.f - 1.f;
@@ -108,13 +124,13 @@ void main(uint3 id : SV_DispatchThreadID) {
     const float3 specular = uint(surface.w * 3.001f) == HAIR ? HAIR_SPECULAR : material.gba;
     diffuse_albedo[id.xy] = float4(game_albedo[source].rgb, 1.f);
     specular_albedo[id.xy] = float4(GetSpecularAlbedo(specular, roughness, saturate(-dot(normal, direction))), 1.f);
-    normal_roughness[id.xy] = float4(normal, roughness);
+    normal_roughness[id.xy] = float4(ToGuideSpace(normal), roughness);
   }
 
   const uint reflected = game_reflection_distance.Load((source.y * size.x + source.x) * 4u);
   // Recorded on another thread, maybe just before the number changed.
   const uint age = (frame - (reflected >> 16u) + 1u) & 0xFFFFu;
-  reflection_distance[id.xy] = age <= 2u ? f16tof32(reflected & 0xFFFFu) : 0.f;
+  reflection_distance[id.xy] = is_sky ? sky_reflection_distance : (age <= 2u ? f16tof32(reflected & 0xFFFFu) : 0.f);
 
   float3 linear_result = Expand(game_color[id.xy].rgb);
   if (has_glass != 0u) {

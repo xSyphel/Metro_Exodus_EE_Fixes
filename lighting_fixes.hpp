@@ -81,6 +81,8 @@ enum class PassKind : uint8_t {
   BOUNCE_HITS,
   // What reflection rays hit.
   REFLECTION_HITS,
+  // What the water's reflection rays hit, with codes as REFLECTION_HITS.
+  WATER_HITS,
   // Traces reflections.
   REFLECTION_TRACE,
   // Where the game looks for reflections in water. codes: a ray for every pixel
@@ -99,9 +101,17 @@ constexpr size_t VARIANTS_PER_MODE = 2;
 // Of the reflection trace: a pair for each RaysFirst mode.
 constexpr size_t VARIANTS_PER_FAMILY = 6;
 constexpr size_t METAL_VARIANTS = 6;
+// The fix and the metal's rays switched by flags, also writing down distances (reflectionsource.py).
+constexpr size_t FLAGGED_REFLECTION_VARIANTS = 12;
 // Without the screen space reflection fix; an empty slot is the game's own pass.
 constexpr size_t UNFIXED_REFLECTION_VARIANTS = 18;
 constexpr size_t UNFIXED_METAL_VARIANTS = 24;
+// Of the flagged ones.
+constexpr uint32_t WRITES_DISTANCE = 1;
+constexpr uint32_t ROUGH_METAL_RAYS = 4;
+constexpr uint32_t SCREEN_SPACE_FIX = 8;
+// In the 4th constant of the reflection ray passes, above the ray count (reflectiondistance.py).
+constexpr uint32_t SKY_FOR_MISSES = 256;
 constexpr size_t FAST_HISTORY_VARIANT = 2;
 constexpr size_t RAW_HISTORY_VARIANT = 3;
 constexpr size_t STEADY_HISTORY_VARIANT = 4;
@@ -151,7 +161,7 @@ static const std::array<PatchedShader, 81> PATCHED_SHADERS = {{
     {.hash = 0x1B1547DB, .stock_size = 16440, .kind = PassKind::REFLECTION_HITS, .codes = {__black_fix_1B1547DB, __reflected_fixed_1B1547DB, __reflected_clear_1B1547DB, __reflected_blur_1B1547DB, __reflected_both_1B1547DB, __reflected_distance_plain_1B1547DB, __reflected_rays_fixed_1B1547DB, __reflected_rays_clear_1B1547DB, __reflected_rays_blur_1B1547DB, __reflected_rays_both_1B1547DB, {}, {}, {}, {}}},
     {.hash = 0xD38553AD, .stock_size = 16040, .kind = PassKind::REFLECTION_HITS, .codes = {__black_fix_D38553AD, __reflected_fixed_D38553AD, __reflected_clear_D38553AD, __reflected_blur_D38553AD, __reflected_both_D38553AD}},
     // Water reads no roughness, so it keeps sharp lamps.
-    {.hash = 0xD8EDEACC, .stock_size = 15260, .kind = PassKind::REFLECTION_HITS, .codes = {__black_fix_D8EDEACC, __reflected_fixed_D8EDEACC, __reflected_clear_D8EDEACC, __reflected_fixed_D8EDEACC, __reflected_clear_D8EDEACC}},
+    {.hash = 0xD8EDEACC, .stock_size = 15260, .kind = PassKind::WATER_HITS, .codes = {__black_fix_D8EDEACC, __reflected_fixed_D8EDEACC, __reflected_clear_D8EDEACC, __reflected_fixed_D8EDEACC, __reflected_clear_D8EDEACC, __water_distance_plain_D8EDEACC, __water_distance_fixed_D8EDEACC, __water_distance_clear_D8EDEACC, __water_distance_fixed_D8EDEACC, __water_distance_clear_D8EDEACC}},
     {.hash = 0x2EB0FA42, .stock_size = 2679, .kind = PassKind::GUARDED, .codes = {__black_fix_2EB0FA42}},
     {.hash = 0x2FBD6569, .stock_size = 12380, .kind = PassKind::BOUNCE_HITS, .codes = {__black_fix_2FBD6569, __bounce_light_2FBD6569, NO_CODE, __lamp_blur_2FBD6569}},
     {.hash = 0x42022C40, .stock_size = 12556, .kind = PassKind::LIGHT_HISTORY, .codes = {__black_fix_42022C40, __quick_light_42022C40, __fast_light_42022C40, __raw_light_42022C40, __steady_light_42022C40}},
@@ -184,7 +194,7 @@ static const std::array<PatchedShader, 81> PATCHED_SHADERS = {{
     {.hash = 0xDB33B0B7, .stock_size = 15388, .kind = PassKind::FOG_LIGHTING, .codes = {__black_fix_DB33B0B7, __fog_shadow_DB33B0B7, __black_fix_fast_DB33B0B7, __fog_shadow_fast_DB33B0B7}},
     {.hash = 0x46A30F7A, .stock_size = 9212, .kind = PassKind::REFLECTION_TRACE, .codes = {__reflections_46A30F7A, __reflections_motion_46A30F7A}},
     {.hash = 0xDADAECBD, .stock_size = 6856, .kind = PassKind::REFLECTION_TRACE, .codes = {__reflections_DADAECBD, __reflections_motion_DADAECBD}},
-    {.hash = 0xDD9E385D, .stock_size = 8300, .kind = PassKind::REFLECTION_TRACE, .codes = {__reflections_DD9E385D, __reflections_motion_DD9E385D, __reflections_rays_DD9E385D, __reflections_rays_motion_DD9E385D, __reflections_rays_weapon_DD9E385D, __reflections_rays_weapon_motion_DD9E385D, __reflections_metal_DD9E385D, __reflections_metal_motion_DD9E385D, __reflections_metal_rays_DD9E385D, __reflections_metal_rays_motion_DD9E385D, __reflections_metal_rays_weapon_DD9E385D, __reflections_metal_rays_weapon_motion_DD9E385D, NO_CODE, NO_CODE, NO_CODE, NO_CODE, NO_CODE, NO_CODE, NO_CODE, NO_CODE, __reflections_rays_unfixed_DD9E385D, NO_CODE, __reflections_rays_weapon_unfixed_DD9E385D, NO_CODE, __reflections_metal_unfixed_DD9E385D, NO_CODE, __reflections_metal_rays_unfixed_DD9E385D, NO_CODE, __reflections_metal_rays_weapon_unfixed_DD9E385D}},
+    {.hash = 0xDD9E385D, .stock_size = 8300, .kind = PassKind::REFLECTION_TRACE, .codes = {__reflections_DD9E385D, __reflections_motion_DD9E385D, __reflections_rays_DD9E385D, __reflections_rays_motion_DD9E385D, __reflections_rays_weapon_DD9E385D, __reflections_rays_weapon_motion_DD9E385D, __reflections_metal_DD9E385D, __reflections_metal_motion_DD9E385D, __reflections_metal_rays_DD9E385D, __reflections_metal_rays_motion_DD9E385D, __reflections_metal_rays_weapon_DD9E385D, __reflections_metal_rays_weapon_motion_DD9E385D, __reflections_source_DD9E385D, __reflections_source_motion_DD9E385D, __reflections_source_rays_DD9E385D, __reflections_source_rays_motion_DD9E385D, __reflections_source_rays_weapon_DD9E385D, __reflections_source_rays_weapon_motion_DD9E385D, NO_CODE, NO_CODE, __reflections_rays_unfixed_DD9E385D, NO_CODE, __reflections_rays_weapon_unfixed_DD9E385D, NO_CODE, __reflections_metal_unfixed_DD9E385D, NO_CODE, __reflections_metal_rays_unfixed_DD9E385D, NO_CODE, __reflections_metal_rays_weapon_unfixed_DD9E385D}},
     {.hash = 0xE2279C83, .stock_size = 19664, .kind = PassKind::REFLECTION_TRACE, .codes = {__reflections_E2279C83, __reflections_motion_E2279C83}},
     {.hash = 0xF4AD2DEA, .stock_size = 6620, .kind = PassKind::REFLECTION_TRACE, .codes = {__reflections_F4AD2DEA, __reflections_motion_F4AD2DEA}},
     {.hash = 0x018B5278, .stock_size = 31510, .kind = PassKind::WATER, .codes = {__water_rays_018B5278}},
@@ -244,7 +254,8 @@ struct __declspec(uuid("f2a0c1de-9b43-4c6e-8f5b-6a1f0d7e9c25")) CommandListData 
   // The bound pass when it needs work before its dispatch.
   PatchedPipeline pass;
   bool is_active = false;
-  bool reads_motion = false;
+  // The bound variant reads through the appended t1, which is bound just before the dispatch.
+  bool reads_appended_buffer = false;
 };
 
 // The thread group size of the light history passes.
@@ -448,6 +459,7 @@ static reshade::api::pipeline SelectPipeline(const PatchedPipeline& patched) {
       break;
     }
     case PassKind::REFLECTION_HITS:
+    case PassKind::WATER_HITS:
       if (reflection_light_fix != 0.f || black_fix != 0.f) {
         selected = patched.variants[GetReflectionHitsVariant()];
       }
@@ -538,9 +550,17 @@ static std::array<reshade::api::pipeline, VARIANT_COUNT> CreateVariants(
   for (size_t variant = 0; variant < VARIANT_COUNT; ++variant) {
     const auto& code = patched_shader.codes[variant];
     if (code.empty()) continue;
-    // The motion vectors come through an appended root parameter.
-    if (kind == PassKind::REFLECTION_TRACE && variant % VARIANTS_PER_MODE == 1 && !has_injected_params) continue;
-    if (kind == PassKind::REFLECTION_HITS && variant >= REFLECTION_DISTANCE_VARIANTS && !has_injected_params) continue;
+    // The motion vectors and the reflection distance come through appended root parameters.
+    if (kind == PassKind::REFLECTION_TRACE
+        && (variant % VARIANTS_PER_MODE == 1
+            || (variant >= FLAGGED_REFLECTION_VARIANTS && variant < UNFIXED_REFLECTION_VARIANTS))
+        && !has_injected_params) {
+      continue;
+    }
+    if ((kind == PassKind::REFLECTION_HITS || kind == PassKind::WATER_HITS) && variant >= REFLECTION_DISTANCE_VARIANTS
+        && !has_injected_params) {
+      continue;
+    }
     if (kind == PassKind::LIGHT_HISTORY && !has_injected_params
         && (variant == FAST_HISTORY_VARIANT || variant == STEADY_HISTORY_VARIANT)) {
       continue;
@@ -749,14 +769,14 @@ static void OnBindPipeline(reshade::api::command_list* cmd_list, reshade::api::p
                          && (patched.kind == PassKind::LIGHT_HISTORY || patched.kind == PassKind::REFLECTION_TRACE
                              || (patched.kind == PassKind::LIGHT_BLUR && patched.variants[STEADY_BLUR_VARIANT].handle != 0)
                              || (patched.kind == PassKind::INDIRECT_LIGHT && patched.variants[GLOSSY_CAP_VARIANT].handle != 0)
-                             || (patched.kind == PassKind::REFLECTION_HITS
+                             || ((patched.kind == PassKind::REFLECTION_HITS || patched.kind == PassKind::WATER_HITS)
                                  && patched.variants[REFLECTION_DISTANCE_VARIANTS].handle != 0)
                          );
   if (auto* data = renodx::utils::data::Get<CommandListData>(cmd_list); data != nullptr) {
     SetActive(data, is_active);
     if (is_active) {
       data->pass = patched;
-      data->reads_motion = false;
+      data->reads_appended_buffer = false;
     }
   }
   if (patched.original.handle == 0) return;
@@ -775,7 +795,7 @@ static void OnBindPipeline(reshade::api::command_list* cmd_list, reshade::api::p
       } else if (patched.kind == PassKind::INDIRECT_LIGHT) {
         reading_variant = GLOSSY_CAP_VARIANT;
       }
-      data->reads_motion = selected.handle == patched.variants[reading_variant].handle;
+      data->reads_appended_buffer = selected.handle == patched.variants[reading_variant].handle;
     }
   }
 }
@@ -989,23 +1009,41 @@ static void BindLevels(reshade::api::command_list* cmd_list, const PatchedPipeli
   }
 }
 
-// For ray reconstruction. Just before the rays are traced.
-static void RecordReflectionDistance(reshade::api::command_list* cmd_list, const PatchedPipeline& pass) {
+// Binds a variant that writes reflection distances into ray reconstruction's buffer, if there is one. b0,space77:
+// width, frame, height, flags.
+static void BindDistanceWriter(reshade::api::command_list* cmd_list, const PatchedPipeline& pass,
+                               reshade::api::pipeline pipeline, uint32_t flags) {
+  if (pipeline.handle == 0) return;
   const auto target = ray_reconstruction::GetReflectionDistance();
   if (target.gpu_address == 0) return;
-  const auto pipeline = pass.variants[REFLECTION_DISTANCE_VARIANTS + GetReflectionHitsVariant()];
-  if (pipeline.handle == 0) return;
   pipeline_tracking::InjectedParams injected;
   if (!pipeline_tracking::injected_layouts.if_contains(
           pass.layout.handle, [&injected](const auto& entry) { injected = entry.second; })) {
     return;
   }
   const std::array<uint32_t, 4> constants = {target.size[0], static_cast<uint32_t>(pipeline_tracking::frame_index.load()),
-                                             target.size[1], 1u << static_cast<uint32_t>(reflection_rays)};
+                                             target.size[1], flags};
   auto* native_list = reinterpret_cast<ID3D12GraphicsCommandList*>(cmd_list->get_native());
   native_list->SetComputeRootUnorderedAccessView(injected.write_buffer, target.gpu_address);
   native_list->SetComputeRoot32BitConstants(injected.constants, static_cast<UINT>(constants.size()), constants.data(), 0);
   native_list->SetPipelineState(reinterpret_cast<ID3D12PipelineState*>(pipeline.handle));
+}
+
+// For ray reconstruction. Just before the rays are traced.
+static void RecordReflectionDistance(reshade::api::command_list* cmd_list, const PatchedPipeline& pass) {
+  if (pass.kind == PassKind::WATER_HITS && ray_reconstruction::water_reflection_distance == 0.f) return;
+  BindDistanceWriter(cmd_list, pass, pass.variants[REFLECTION_DISTANCE_VARIANTS + GetReflectionHitsVariant()],
+                     (1u << static_cast<uint32_t>(reflection_rays))
+                         | (ray_reconstruction::missed_ray_distance != 0.f ? SKY_FOR_MISSES : 0u));
+}
+
+// With ray reconstruction, just before screen space reflections are traced: the variant that follows the settings through
+// flags, bound only where a setting needs what the others cannot do.
+static void ChooseFlaggedReflections(reshade::api::command_list* cmd_list, const PatchedPipeline& pass, bool has_motion) {
+  if (ray_reconstruction::every_reflection_distance == 0.f || !ray_reconstruction::UsesRawLight()) return;
+  const size_t mode = GetReflectionVariant(pass) % VARIANTS_PER_FAMILY;
+  BindDistanceWriter(cmd_list, pass, pass.variants[FLAGGED_REFLECTION_VARIANTS + mode + (has_motion ? 1 : 0)],
+                     WRITES_DISTANCE | ROUGH_METAL_RAYS | (ssr_fix != 0.f ? SCREEN_SPACE_FIX : 0u));
 }
 
 static bool OnDispatch(reshade::api::command_list* cmd_list, uint32_t group_count_x, uint32_t group_count_y,
@@ -1015,16 +1053,19 @@ static bool OnDispatch(reshade::api::command_list* cmd_list, uint32_t group_coun
   if (data == nullptr || !data->is_active) return false;
   if (data->pass.kind == PassKind::LIGHT_HISTORY) {
     CopyMotionVectors(cmd_list, data->pass, group_count_x, group_count_y);
-  } else if (data->pass.kind == PassKind::REFLECTION_HITS) {
+  } else if (data->pass.kind == PassKind::REFLECTION_HITS || data->pass.kind == PassKind::WATER_HITS) {
     RecordReflectionDistance(cmd_list, data->pass);
   } else if (data->pass.kind == PassKind::INDIRECT_LIGHT) {
-    if (data->reads_motion) {
+    if (data->reads_appended_buffer) {
       BindLevels(cmd_list, data->pass);
     }
-  } else if (data->reads_motion && data->pass.kind == PassKind::LIGHT_BLUR) {
+  } else if (data->reads_appended_buffer && data->pass.kind == PassKind::LIGHT_BLUR) {
     MakeLevels(cmd_list, data->pass, group_count_x, group_count_y);
-  } else if (data->reads_motion) {
-    BindMotionVectors(cmd_list, data->pass);
+  } else if (data->pass.kind == PassKind::REFLECTION_TRACE) {
+    if (data->reads_appended_buffer) {
+      BindMotionVectors(cmd_list, data->pass);
+    }
+    ChooseFlaggedReflections(cmd_list, data->pass, data->reads_appended_buffer);
   }
   return false;
 }
@@ -1035,14 +1076,17 @@ static bool OnDrawOrDispatchIndirect(reshade::api::command_list* cmd_list, resha
   if (active_list_count.load(std::memory_order_relaxed) == 0) return false;
   const auto* data = renodx::utils::data::Get<CommandListData>(cmd_list);
   if (data == nullptr || !data->is_active) return false;
-  if (data->pass.kind == PassKind::REFLECTION_HITS) {
+  if (data->pass.kind == PassKind::REFLECTION_HITS || data->pass.kind == PassKind::WATER_HITS) {
     RecordReflectionDistance(cmd_list, data->pass);
-  } else if (data->reads_motion && data->pass.kind == PassKind::INDIRECT_LIGHT) {
+  } else if (data->reads_appended_buffer && data->pass.kind == PassKind::INDIRECT_LIGHT) {
     BindLevels(cmd_list, data->pass);
-  } else if (data->reads_motion && data->pass.kind == PassKind::LIGHT_BLUR) {
+  } else if (data->reads_appended_buffer && data->pass.kind == PassKind::LIGHT_BLUR) {
     BindRawBlur(cmd_list, data->pass);
-  } else if (data->reads_motion) {
-    BindMotionVectors(cmd_list, data->pass);
+  } else if (data->pass.kind == PassKind::REFLECTION_TRACE) {
+    if (data->reads_appended_buffer) {
+      BindMotionVectors(cmd_list, data->pass);
+    }
+    ChooseFlaggedReflections(cmd_list, data->pass, data->reads_appended_buffer);
   }
   return false;
 }

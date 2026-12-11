@@ -107,6 +107,8 @@ constexpr uint32_t STILL_IMAGE_REGISTER = DISTANCE_BUFFER_REGISTER + 1;
 constexpr uint32_t MAX_STILL_IMAGES = 64;
 // How many frames the light passes rely on an earlier success.
 constexpr uint64_t ACTIVE_FRAME_COUNT = 2;
+// The largest 16 bit float, NVIDIA's reflection distance for the sky.
+constexpr float SKY_REFLECTION_DISTANCE = 65504.f;
 
 using Size = std::array<uint32_t, 2>;
 // Row vectors.
@@ -139,10 +141,16 @@ struct Constants {
   std::array<float, 2> near_blur;
   uint32_t has_shown_glass;
   std::array<float, 2> jitter;
+  // What the sky reflects from: NVIDIA's value for it, or zero.
+  float sky_reflection_distance;
+  uint32_t padding;
+  // Rows that turn a view space normal into the space of the normals given to ray reconstruction.
+  std::array<std::array<float, 4>, 3> normal_to_world;
 };
 // Shaders do not let a vector cross a boundary of 16 bytes.
 static_assert(offsetof(Constants, view_tangents) == 16 && offsetof(Constants, render_size) == 32
-              && offsetof(Constants, near_blur) == 52 && offsetof(Constants, jitter) == 64);
+              && offsetof(Constants, near_blur) == 52 && offsetof(Constants, jitter) == 64
+              && offsetof(Constants, normal_to_world) == 80);
 constexpr uint32_t CONSTANT_COUNT = sizeof(Constants) / sizeof(uint32_t);
 
 // Where the reflection rays write how far they went.
@@ -243,6 +251,12 @@ static float mode = 0.f;
 static bool (*is_dlss_off)() = nullptr;
 // An index of MODELS.
 static float model = 0.f;
+// Normals in world space, as NVIDIA's guide asks for when ray reconstruction works out how reflections move.
+static float world_normals = 0.f;
+// The distances of reflections, written in lighting_fixes.hpp: of every pixel, of rays that miss, of water.
+static float every_reflection_distance = 0.f;
+static float missed_ray_distance = 0.f;
+static float water_reflection_distance = 0.f;
 
 static void Log(const std::string& message, reshade::log::level level = reshade::log::level::info) {
   reshade::log::message(level, ("metroexodusrr: " + message).c_str());
@@ -759,6 +773,15 @@ static bool Evaluate(EvaluateFunction evaluate, ID3D12GraphicsCommandList* cmd_l
   if (const auto& [start, end] = camera.near_blur; end > start && UsesRawLight()) {
     near_blur = {1.f / (end - start), start / (end - start)};
   }
+  // Identity keeps them in view space.
+  std::array<std::array<float, 4>, 3> normal_to_world = {{{1.f, 0.f, 0.f, 0.f}, {0.f, 1.f, 0.f, 0.f}, {0.f, 0.f, 1.f, 0.f}}};
+  if (world_normals != 0.f) {
+    // Row vectors: the rows of the view's rotation turn a view space direction back.
+    for (size_t row = 0; row < normal_to_world.size(); ++row) {
+      normal_to_world[row] = {camera.world_to_view[row * 4], camera.world_to_view[(row * 4) + 1],
+                              camera.world_to_view[(row * 4) + 2], 0.f};
+    }
+  }
   std::array<float, 2> jitter = {};
   game_parameters->Get(NVSDK_NGX_Parameter_Jitter_Offset_X, jitter.data());
   game_parameters->Get(NVSDK_NGX_Parameter_Jitter_Offset_Y, &jitter[1]);
@@ -788,6 +811,9 @@ static bool Evaluate(EvaluateFunction evaluate, ID3D12GraphicsCommandList* cmd_l
         .near_blur = near_blur,
         .has_shown_glass = (feature.shown_glass_frame + 1 == frame ? 1u : 0u),
         .jitter = jitter,
+        .sky_reflection_distance = (every_reflection_distance != 0.f ? SKY_REFLECTION_DISTANCE : 0.f),
+        .padding = 0,
+        .normal_to_world = normal_to_world,
     };
     cmd_list->SetComputeRoot32BitConstants(0, CONSTANT_COUNT, &constants, 0);
     cmd_list->SetComputeRootDescriptorTable(1, gpu_handle);
@@ -934,6 +960,50 @@ static renodx::utils::settings::Settings settings = {
           }
           return false;
         },
+    },
+    new renodx::utils::settings::Setting{
+        .key = "WorldSpaceNormals",
+        .binding = &world_normals,
+        .value_type = renodx::utils::settings::SettingValueType::BOOLEAN,
+        .default_value = 0.f,
+        .label = "Ray reconstruction normals fix",
+        .section = menu::FIXES,
+        .tooltip = "Ray reconstruction gets the directions surfaces face as NVIDIA asks for, so that it can follow reflections\n"
+                   "when the camera turns. Needs ray reconstruction to be enabled.",
+        .is_global = true,
+    },
+    new renodx::utils::settings::Setting{
+        .key = "EveryReflectionDistance",
+        .binding = &every_reflection_distance,
+        .value_type = renodx::utils::settings::SettingValueType::BOOLEAN,
+        .default_value = 0.f,
+        .label = "Distance of every reflection",
+        .section = menu::FIXES,
+        .tooltip = "Ray reconstruction also learns how far away screen space reflections, reflection probes and the sky are, not\n"
+                   "only ray traced reflections, so that it can follow them when the camera moves. Needs ray reconstruction.",
+        .is_global = true,
+    },
+    new renodx::utils::settings::Setting{
+        .key = "MissedRayDistance",
+        .binding = &missed_ray_distance,
+        .value_type = renodx::utils::settings::SettingValueType::BOOLEAN,
+        .default_value = 0.f,
+        .label = "Sky distance for missed rays",
+        .section = menu::FIXES,
+        .tooltip = "Reflection rays that find only sky tell ray reconstruction that it is far away, instead of 96 m where the\n"
+                   "rays end. Needs ray reconstruction to be enabled.",
+        .is_global = true,
+    },
+    new renodx::utils::settings::Setting{
+        .key = "WaterReflectionDistance",
+        .binding = &water_reflection_distance,
+        .value_type = renodx::utils::settings::SettingValueType::BOOLEAN,
+        .default_value = 0.f,
+        .label = "Water reflection distance",
+        .section = menu::FIXES,
+        .tooltip = "Ray reconstruction learns how far away what water reflects is, instead of keeping the distance of the\n"
+                   "ground under the water. Needs ray reconstruction, and for all of the water the Water reflection fix.",
+        .is_global = true,
     },
 };
 
