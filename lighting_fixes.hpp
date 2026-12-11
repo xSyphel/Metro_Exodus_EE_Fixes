@@ -108,6 +108,7 @@ constexpr size_t UNFIXED_REFLECTION_VARIANTS = 18;
 constexpr size_t UNFIXED_METAL_VARIANTS = 24;
 // Of the flagged ones.
 constexpr uint32_t WRITES_DISTANCE = 1;
+constexpr uint32_t VOTES = 2;
 constexpr uint32_t ROUGH_METAL_RAYS = 4;
 constexpr uint32_t SCREEN_SPACE_FIX = 8;
 // In the 4th constant of the reflection ray passes, above the ray count (reflectiondistance.py).
@@ -329,6 +330,8 @@ static float reflection_light_fix = 1.f;
 static float reflection_rays = 1.f;
 static float glossy_fix = 1.f;
 static float sparkle_fix = 1.f;
+// Where screen space reflections miss, neighboring pixels pick the same fallback: ray or probe.
+static float ssr_fallback = 1.f;
 static float rays_first = 0.f;
 static float water_fix = 1.f;
 // Off, weapon or everything; also used by rt_shadows.hpp. Disabled for now.
@@ -1059,10 +1062,12 @@ static void RecordReflectionDistance(reshade::api::command_list* cmd_list, const
 // With ray reconstruction, just before screen space reflections are traced: the variant that follows the settings through
 // flags, bound only where a setting needs what the others cannot do.
 static void ChooseFlaggedReflections(reshade::api::command_list* cmd_list, const PatchedPipeline& pass, bool has_motion) {
-  if (ray_reconstruction::every_reflection_distance == 0.f || !ray_reconstruction::UsesRawLight()) return;
+  const uint32_t flags = (ray_reconstruction::every_reflection_distance != 0.f ? WRITES_DISTANCE : 0u)
+                         | (ssr_fallback != 0.f ? VOTES : 0u);
+  if (flags == 0 || !ray_reconstruction::UsesRawLight()) return;
   const size_t mode = GetReflectionVariant(pass) % VARIANTS_PER_FAMILY;
   BindDistanceWriter(cmd_list, pass, pass.variants[FLAGGED_REFLECTION_VARIANTS + mode + (has_motion ? 1 : 0)],
-                     WRITES_DISTANCE | ROUGH_METAL_RAYS | (ssr_fix != 0.f ? SCREEN_SPACE_FIX : 0u));
+                     flags | ROUGH_METAL_RAYS | (ssr_fix != 0.f ? SCREEN_SPACE_FIX : 0u));
 }
 
 // Before the depth of field pass draws: the variant writing the guides. b0,space77: width, frame, height.

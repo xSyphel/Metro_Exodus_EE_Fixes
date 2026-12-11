@@ -158,11 +158,12 @@ struct Constants {
   uint32_t guides;
   // Rows that turn a view space normal into the space of the normals given to ray reconstruction.
   std::array<std::array<float, 4>, 3> normal_to_world;
+  uint32_t has_specular_fit;
 };
 // Shaders do not let a vector cross a boundary of 16 bytes.
 static_assert(offsetof(Constants, view_tangents) == 16 && offsetof(Constants, render_size) == 32
               && offsetof(Constants, near_blur) == 52 && offsetof(Constants, jitter) == 64
-              && offsetof(Constants, normal_to_world) == 80);
+              && offsetof(Constants, normal_to_world) == 80 && offsetof(Constants, has_specular_fit) == 128);
 constexpr uint32_t CONSTANT_COUNT = sizeof(Constants) / sizeof(uint32_t);
 
 // Written by the reflection rays (distances) and the depth of field pass (guides).
@@ -275,6 +276,7 @@ static float missed_ray_distance = 1.f;
 // Reflection distance on water.
 static float water_reflection_distance = 0.f;
 static float depth_of_field_guide = 1.f;
+static float specular_fit = 1.f;
 static float color_before_transparency = 0.f;
 
 static void Log(const std::string& message, reshade::log::level level = reshade::log::level::info) {
@@ -880,6 +882,7 @@ static bool Evaluate(EvaluateFunction evaluate, ID3D12GraphicsCommandList* cmd_l
         .sky_reflection_distance = (every_reflection_distance != 0.f ? SKY_REFLECTION_DISTANCE : 0.f),
         .guides = guides,
         .normal_to_world = normal_to_world,
+        .has_specular_fit = (specular_fit != 0.f ? 1u : 0u),
     };
     cmd_list->SetComputeRoot32BitConstants(0, CONSTANT_COUNT, &constants, 0);
     cmd_list->SetComputeRootDescriptorTable(1, gpu_handle);

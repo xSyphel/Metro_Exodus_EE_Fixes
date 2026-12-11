@@ -53,6 +53,7 @@ cbuffer Constants : register(b0) {
   uint guides;
   // Rows that turn a view space normal into the space of the normals given to ray reconstruction.
   float4 normal_to_world[3];
+  uint has_specular_fit;
 }
 
 // From the pass that applies the haze.
@@ -80,6 +81,19 @@ static const float MIRRORING_OPACITY = 0.05f;
 
 // Specular albedo: Karis, "Physically Based Shading on Mobile".
 float3 GetSpecularAlbedo(float3 specular, float roughness, float n_dot_v) {
+  if (has_specular_fit != 0u) {
+    // EnvBRDFApprox2, alpha = roughness squared.
+    const float a = roughness * roughness;
+    const float4 x = float4(1.f, n_dot_v, n_dot_v * n_dot_v, n_dot_v * n_dot_v * n_dot_v);
+    const float4 y = float4(1.f, a, a * a, a * a * a);
+    const float2x2 m1 = float2x2(0.99044f, -1.28514f, 1.29678f, -0.755907f);
+    const float3x3 m2 = float3x3(1.f, 2.92338f, 59.4188f, 20.3225f, -27.0302f, 222.592f, 121.563f, 626.13f, 316.627f);
+    const float2x2 m3 = float2x2(0.0365463f, 3.32707f, 9.0632f, -9.04756f);
+    const float3x3 m4 = float3x3(1.f, 3.59685f, -1.36772f, 9.04401f, -16.3174f, 9.22949f, 5.56589f, 19.7886f, -20.2123f);
+    const float bias = dot(mul(m1, x.xy), y.xy) * rcp(dot(mul(m2, x.xyw), y.xyw)) * saturate(specular.g * 50.f);
+    const float scale = dot(mul(m3, x.xy), y.xy) * rcp(dot(mul(m4, x.xzw), y.xyw));
+    return saturate(specular * max(0.f, scale) + max(0.f, bias));
+  }
   const float4 r = roughness * float4(-1.f, -0.0275f, -0.572f, 0.022f) + float4(1.f, 0.0425f, 1.04f, -0.04f);
   const float a004 = min(r.x * r.x, exp2(-9.28f * n_dot_v)) * r.x + r.y;
   const float2 ab = float2(-1.04f, 1.04f) * a004 + r.zw;
