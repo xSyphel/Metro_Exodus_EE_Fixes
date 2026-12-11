@@ -478,7 +478,7 @@ static void BindLightPipeline(reshade::api::command_list* cmd_list) {
   if (has_records) {
     ray_flags |= RAY_FLAG_HAS_OBJECT_RECORDS;
   }
-  // The held weapon's own sun shadow map, in u0 where there is one; where it holds nothing, the march of Screen space shadows stays.
+  // The weapon's sun shadow map in u0, if any; the screen space march stays where it is empty.
   float weapon_map = 0.f;
   uint64_t write_address = records_address;
   const ShadowConstants constants = {

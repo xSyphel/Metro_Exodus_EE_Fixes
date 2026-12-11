@@ -22,6 +22,7 @@
 #include <cstring>
 #include <exception>
 #include <format>
+#include <mutex>
 #include <optional>
 #include <shared_mutex>
 #include <span>
@@ -453,7 +454,7 @@ static bool EvaluateRayReconstruction(EvaluateFunction evaluate, ID3D12GraphicsC
   const bool is_everything_blurred = depth_of_field[NEAR_INDEX] > depth_of_field[FOCUS_INDEX];
   const bool is_blurred = is_zoomed || is_far_blurred || is_everything_blurred || depth_of_field[FOCUS_INDEX] > MIN_BLURRED_FOCUS;
   ray_reconstruction::has_depth_of_field = is_blurred;
-  // In the main menu the image is blurred all the time, and text changes in place, which ray reconstruction takes for noise.
+  // The main menu is always blurred and its text changes in place, which ray reconstruction takes for noise.
   is_in_menu = IsInMainMenu();
   if (is_in_menu) {
     ray_reconstruction::Pause("Off in the main menu");
@@ -469,7 +470,8 @@ static bool EvaluateRayReconstruction(EvaluateFunction evaluate, ID3D12GraphicsC
   previous = current;
   current.near_blur = {depth_of_field[NEAR_INDEX], depth_of_field[FOCUS_INDEX]};
   ray_reconstruction::scene_target = reinterpret_cast<uint64_t>(GetRenderTarget(RenderTargetOffset::SCENE_COLOR));
-  return ray_reconstruction::Evaluate(evaluate, cmd_list, parameters, GetRenderTarget(RenderTargetOffset::DISTORTION),
+  return ray_reconstruction::Evaluate(evaluate, cmd_list, parameters,
+                                      GetRenderTarget(RenderTargetOffset::DISTORTION),
                                       GetRenderTarget(RenderTargetOffset::EXPOSURE), current, is_still);
 }
 
@@ -485,7 +487,7 @@ static NVSDK_NGX_Result EvaluateInstead(EvaluateFunction evaluate, ID3D12Graphic
   if (EvaluateRayReconstruction(evaluate, cmd_list, parameters)) {
     super_resolution::Retire();
   } else if (ray_reconstruction::IsWanted() && !is_in_menu) {
-    // While it is being made ready, the game's own DLSS takes its place for a few frames: another model would first have to be made.
+    // The game's DLSS covers the few frames while it is created.
     super_resolution::Retire();
     result = evaluate(cmd_list, handle, parameters, callback);
   } else if (!super_resolution::Evaluate(evaluate, cmd_list, changed_parameters)) {

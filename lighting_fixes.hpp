@@ -36,7 +36,7 @@
 
 namespace metroexodus::lighting_fixes {
 
-// What is left out to find out what causes something.
+// Light tests: parts left out for diagnosis.
 enum class LightTest : uint8_t {
   NOTHING,
   ROUGH_BOUNCE_LIGHT,
@@ -51,10 +51,10 @@ enum class LightTest : uint8_t {
   BOUNCE_RAY_START,
   BOUNCE_PROBE_SPEED,
   BOUNCE_HIT_LIGHT,
-  // On glossy surfaces with ray reconstruction: only the highlight of the bounce light, or only the reflections.
+  // Glossy surfaces with ray reconstruction: only the bounce light highlight, or only the reflections.
   REFLECTIONS,
   BOUNCE_HIGHLIGHT,
-  // With ray reconstruction: the highlight of a single bounce ray at most as bright as a mirror makes it.
+  // With ray reconstruction: a single bounce ray's highlight capped at mirror brightness.
   CAPPED_HIGHLIGHT,
 };
 
@@ -71,9 +71,9 @@ enum class PassKind : uint8_t {
   FOG_LIGHTING,
   // codes: also behind opaque surfaces
   FOG_CELLS,
-  // codes: also of the particles, for light without any history: not of what is near
+  // codes: particles blurred too, sharp (near blur after ray reconstruction)
   DEPTH_OF_FIELD,
-  // Puts the indirect light together.
+  // Indirect light combine.
   INDIRECT_LIGHT,
   // Traces bounce light.
   BOUNCE_RAYS,
@@ -85,13 +85,13 @@ enum class PassKind : uint8_t {
   WATER_HITS,
   // Traces reflections.
   REFLECTION_TRACE,
-  // Where the game looks for reflections in water. codes: a ray for every pixel
+  // Water reflection tracing. codes: a ray for every pixel
   WATER_RAYS,
   // codes: rays first
   WATER,
   // The lamps and fires.
   LOCAL_LIGHTS,
-  // Puts the light on the surfaces, and blurs it on skin.
+  // Applies light to surfaces and blurs it on skin.
   SKIN,
 };
 
@@ -101,7 +101,7 @@ constexpr size_t VARIANTS_PER_MODE = 2;
 // Of the reflection trace: a pair for each RaysFirst mode.
 constexpr size_t VARIANTS_PER_FAMILY = 6;
 constexpr size_t METAL_VARIANTS = 6;
-// The fix and the metal's rays switched by flags, also writing down distances (reflectionsource.py).
+// Fix and metal rays switched by flags, also writing distances (reflectionsource.py).
 constexpr size_t FLAGGED_REFLECTION_VARIANTS = 12;
 // Without the screen space reflection fix; an empty slot is the game's own pass.
 constexpr size_t UNFIXED_REFLECTION_VARIANTS = 18;
@@ -121,26 +121,26 @@ constexpr size_t STEADY_BLUR_VARIANT = 2;
 constexpr size_t RAW_COMPOSITE_VARIANT = 4;
 // Reads light_level.cs's levels through the appended root parameter.
 constexpr size_t GLOSSY_CAP_VARIANT = 12;
-// What a pixel's glossy light may be at most, times the squared mean of the roots of its neighbors'.
+// Glossy light cap: times the squared mean of the neighbors' square roots.
 constexpr float SPARKLE_LIMIT = 2.5f;
 constexpr size_t NO_BOUNCE_LIGHT_VARIANT = 5;
 constexpr size_t RAW_TEST_VARIANTS = 6;
 constexpr size_t RAW_GLOSSY_TEST_VARIANTS = 9;
-// The raw combine, without the game's hold of specular light to its 3x3 neighbors.
+// Raw combine, without the game's 3x3 specular clamp.
 constexpr size_t RAW_SKIN_VARIANT = 2;
 constexpr size_t REFLECTION_DISTANCE_VARIANTS = 5;
-// The light at reflection ray hits by where it comes from (refldump.py), of 1B1547DB.
+// Light at reflection ray hits by source (refldump.py), of 1B1547DB.
 constexpr size_t REFLECTION_DUMP_VARIANTS = 10;
 // The same 14, lit from the side the ray sees (backface.py).
 constexpr size_t BACK_FACE_VARIANTS = 14;
 // What each bounce ray hits, of 1A4D3269.
 constexpr size_t RAY_DUMP_VARIANT = 1;
-// The light at bounce ray hits by where it comes from (hitdump.py), of 14E5E8AF.
+// Light at bounce ray hits by source (hitdump.py), of 14E5E8AF.
 constexpr size_t HIT_DUMP_VARIANT = 2;
 // Lamp light at bounce ray hits blurred by how far the ray went (lampblur.py), and its dump.
 constexpr size_t LAMP_BLUR_VARIANT = 3;
 constexpr size_t LAMP_BLUR_DUMP_VARIANT = 4;
-// Bounce rays that pass through particles (particles.py): as the game starts them, the next one outside.
+// Bounce rays through particles (particles.py): as the game starts them, the next one outside.
 constexpr size_t SEE_THROUGH_VARIANT = 2;
 // Depth of field: particles blurred, sharp, the game's; then the same writing the guides.
 constexpr size_t DEPTH_OF_FIELD_FAMILY = 3;
@@ -248,11 +248,11 @@ struct PatchedPipeline {
   reshade::api::pipeline original = {0};
   std::array<reshade::api::pipeline, VARIANT_COUNT> variants = {};
   reshade::api::pipeline_layout layout = {0};
-  // Of a light history pass: copies its motion vectors.
+  // Light history pass: copies its motion vectors.
   reshade::api::pipeline motion_copy = {0};
-  // Of a light blur pass: what there is around every pixel.
+  // Light blur pass: measures each pixel's neighborhood.
   reshade::api::pipeline level = {0};
-  // Of the pass that puts the indirect light together: writes down what it reads.
+  // Indirect light combine: captures its inputs.
   reshade::api::pipeline capture = {0};
 };
 
@@ -267,11 +267,11 @@ struct __declspec(uuid("f2a0c1de-9b43-4c6e-8f5b-6a1f0d7e9c25")) CommandListData 
 // The thread group size of the light history passes.
 constexpr uint32_t HISTORY_GROUP_SIZE = 16;
 constexpr uint64_t MOTION_HEADER_SIZE = 16;
-// What is measured of the light of a thread group: four floats behind the motion vectors.
+// Light measured per thread group: four floats after the motion vectors.
 constexpr uint64_t LIGHT_CHANGE_SIZE = 16;
-// And what came along from the previous frame for every pixel, behind that: light_records.hlsli.
+// Then the previous frame's values per pixel: light_records.hlsli.
 constexpr uint64_t RECORD_BYTES = 8;
-// What light_level.cs makes of it.
+// Output of light_level.cs.
 constexpr uint64_t LEVEL_BYTES = 8;
 // Of copy_motion.cs.
 constexpr uint32_t HAS_PREVIOUS = 1;
@@ -324,7 +324,7 @@ static float black_fix = 1.f;
 static float bounce_fix = 1.f;
 static float particle_fix = 2.f;
 static float lamp_blur = 2.f;
-// Not saved: which part of the indirect light is left out.
+// Not saved.
 static float light_test = 0.f;
 static float ssr_fix = 1.f;
 static float reflection_light_fix = 1.f;
@@ -332,6 +332,7 @@ static float reflection_light_fix = 1.f;
 static float back_face_fix = 0.f;
 // 1, 2 or 4 reflection rays per pixel, with ray reconstruction.
 static float reflection_rays = 1.f;
+static float rough_metal_rays = 1.f;
 static float glossy_fix = 1.f;
 static float sparkle_fix = 1.f;
 // Where screen space reflections miss, neighboring pixels pick the same fallback: ray or probe.
@@ -349,12 +350,12 @@ static bool IsLightTest(LightTest candidate) {
   return light_test == static_cast<float>(candidate);
 }
 
-// Whether the lamps are as the game has them.
+// Lamp tests keep the game's lamps.
 static bool IsLampTest() {
   return light_test >= static_cast<float>(LightTest::LAMP_FIXES) && light_test <= static_cast<float>(LightTest::FILL_LAMPS);
 }
 
-// Both are done in rt_shadows.hpp, or the first one here while there are no rays.
+// Done in rt_shadows.hpp, or here for the weapon without rays.
 static bool HasLampShadowsOnWeapon() {
   return screen_space_shadows != 0.f && !IsLampTest();
 }
@@ -379,22 +380,23 @@ static bool HasMotionVectors() {
          && pipeline_tracking::frame_index.load() - motion_vectors.copied_frame <= 2;
 }
 
-// The variant without motion vectors that fits the settings; an empty slot is the game's own pass.
+// Variant for the settings, without motion vectors; an empty slot is the game's pass.
 static size_t GetReflectionVariant(const PatchedPipeline& patched) {
   size_t mode = static_cast<size_t>(rays_first) * VARIANTS_PER_MODE;
   if (mode >= VARIANTS_PER_FAMILY) mode = 0;
   const bool is_fixed = ssr_fix != 0.f;
+  size_t family = (is_fixed ? 0 : UNFIXED_REFLECTION_VARIANTS);
   // Their noise needs a denoiser.
-  if (ray_reconstruction::UsesRawLight()) {
-    const size_t metal = (is_fixed ? METAL_VARIANTS : UNFIXED_METAL_VARIANTS) + mode;
-    if (patched.variants[metal].handle != 0) return metal;
+  if (rough_metal_rays != 0.f && ray_reconstruction::UsesRawLight()) {
+    const size_t metal = (is_fixed ? METAL_VARIANTS : UNFIXED_METAL_VARIANTS);
+    if (patched.variants[metal + mode].handle != 0) family = metal;
   }
-  const size_t family = (is_fixed ? 0 : UNFIXED_REFLECTION_VARIANTS);
   // The other screen space passes have no rays first.
-  return family + (patched.variants[family + mode].handle != 0 ? mode : 0);
+  if (patched.variants[family + mode].handle == 0) mode = 0;
+  return family + mode;
 }
 
-// Of what reflection rays hit, counted from the first one with the distance for those writing it down.
+// Reflection hit variant, counted from the first one that writes distances.
 static size_t GetReflectionHitsVariant() {
   if (reflection_light_fix == 0.f) return 0;
   return 1 + (particle_fix == 2.f ? 1 : 0) + (lamp_blur == 2.f ? 2 : 0) + (back_face_fix != 0.f ? BACK_FACE_VARIANTS : 0);
@@ -797,8 +799,7 @@ static void OnBindPipeline(reshade::api::command_list* cmd_list, reshade::api::p
                              || ((patched.kind == PassKind::REFLECTION_HITS || patched.kind == PassKind::WATER_HITS)
                                  && patched.variants[REFLECTION_DISTANCE_VARIANTS].handle != 0)
                              || (patched.kind == PassKind::DEPTH_OF_FIELD
-                                 && patched.variants[DEPTH_OF_FIELD_GUIDE_VARIANTS].handle != 0)
-                         );
+                                 && patched.variants[DEPTH_OF_FIELD_GUIDE_VARIANTS].handle != 0));
   if (auto* data = renodx::utils::data::Get<CommandListData>(cmd_list); data != nullptr) {
     SetActive(data, is_active);
     if (is_active) {
@@ -1007,7 +1008,7 @@ static void MakeLevels(reshade::api::command_list* cmd_list, const PatchedPipeli
   native_list->SetComputeRootShaderResourceView(injected.read_buffer, level.gpu_address);
 }
 
-// Just before the pass that puts the indirect light together: the levels of this frame, or the variant without them.
+// Before the indirect light combine: this frame's levels, or the variant without them.
 static void BindLevels(reshade::api::command_list* cmd_list, const PatchedPipeline& pass) {
   pipeline_tracking::InjectedParams injected;
   const bool has_injected = pipeline_tracking::injected_layouts.if_contains(
@@ -1025,7 +1026,7 @@ static void BindLevels(reshade::api::command_list* cmd_list, const PatchedPipeli
   }
   auto* native_list = reinterpret_cast<ID3D12GraphicsCommandList*>(cmd_list->get_native());
   if (has_injected && level_address != 0) {
-    // K (huge: none), the gloss where the cap fades in, the reflection filter's width (0: off), the scale of all bounce light,
+    // K (huge: none), the gloss where the cap fades in, a filter width (unused), the scale of all bounce light,
     // the sparkle fix's K (0: off).
     const std::array<float, 8> constants = {(glossy_fix != 0.f ? 3.f : 1e30f), 0.3f, 0.f, 1.f,
                                             (sparkle_fix != 0.f ? SPARKLE_LIMIT : 0.f)};
@@ -1064,15 +1065,14 @@ static void RecordReflectionDistance(reshade::api::command_list* cmd_list, const
                          | (ray_reconstruction::missed_ray_distance != 0.f ? SKY_FOR_MISSES : 0u));
 }
 
-// With ray reconstruction, just before screen space reflections are traced: the variant that follows the settings through
-// flags, bound only where a setting needs what the others cannot do.
+// With ray reconstruction, before screen space reflections: the flagged variant, only when a setting needs it.
 static void ChooseFlaggedReflections(reshade::api::command_list* cmd_list, const PatchedPipeline& pass, bool has_motion) {
   const uint32_t flags = (ray_reconstruction::every_reflection_distance != 0.f ? WRITES_DISTANCE : 0u)
                          | (ssr_fallback != 0.f ? VOTES : 0u);
   if (flags == 0 || !ray_reconstruction::UsesRawLight()) return;
-  const size_t mode = GetReflectionVariant(pass) % VARIANTS_PER_FAMILY;
-  BindDistanceWriter(cmd_list, pass, pass.variants[FLAGGED_REFLECTION_VARIANTS + mode + (has_motion ? 1 : 0)],
-                     flags | ROUGH_METAL_RAYS | (ssr_fix != 0.f ? SCREEN_SPACE_FIX : 0u));
+  size_t first = FLAGGED_REFLECTION_VARIANTS + GetReflectionVariant(pass) % VARIANTS_PER_FAMILY;
+  BindDistanceWriter(cmd_list, pass, pass.variants[first + (has_motion ? 1 : 0)],
+                     flags | (rough_metal_rays != 0.f ? ROUGH_METAL_RAYS : 0u) | (ssr_fix != 0.f ? SCREEN_SPACE_FIX : 0u));
 }
 
 // Before the depth of field pass draws: the variant writing the guides. b0,space77: width, frame, height.
