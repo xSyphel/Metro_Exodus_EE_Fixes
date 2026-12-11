@@ -116,10 +116,37 @@ static renodx::utils::settings::Settings settings = {
         .section = menu::RENDERING,
         .tooltip = "Raises how many high resolution textures the game keeps in memory, for fewer blurry or late loading\n"
                    "textures.\n"
-                   "Extra video memory (estimate): 2x 1.5 GB, 4x 4.5 GB, 8x 10.6 GB. Choose less when the memory below is full.\n"
+                   "Extra VRAM: 2x 1.5 GB, 4x 4.5 GB, 8x 10.6 GB.\n"
                    "Needs a restart.",
         .labels = {"Default", "2x", "4x", "8x"},
         .is_global = true,
+    },
+    new renodx::utils::settings::Setting{
+        .value_type = renodx::utils::settings::SettingValueType::CUSTOM,
+        .section = menu::DEBUG,
+        .on_draw = [] {
+          if (game_base == 0) return false;
+          const auto guard = std::atomic_ref(*reinterpret_cast<int32_t*>(game_base + POOLS_GUARD_RVA)).load();
+          if (guard == 0 || guard == -1) {
+            ImGui::TextUnformatted("Pools not created yet");
+            return false;
+          }
+          for (size_t index = 0; index < POOL_PATCHES.size(); ++index) {
+            const auto* pool = reinterpret_cast<const TexturePool*>(game_base + POOLS_RVA + (index * POOL_STRIDE));
+            uint32_t used = 0;
+            for (size_t slot = 0; slot < pool->count; ++slot) {
+              // Read while the game may swap textures: only compared with null and shown.
+              const auto* texture = reinterpret_cast<void* const volatile*>(pool->slots + (slot * SLOT_SIZE));
+              if (*texture != nullptr) {
+                ++used;
+              }
+            }
+            ImGui::TextUnformatted(std::format("{}: {} / {} loaded (game default {})", pool->resolution, used,
+                                               pool->count, POOL_PATCHES[index].stock_count)
+                                       .c_str());
+          }
+          return false;
+        },
     },
 };
 
