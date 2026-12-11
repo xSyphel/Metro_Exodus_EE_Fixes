@@ -67,12 +67,19 @@ constexpr std::array INPUT_FORMATS = {
     TEXTURE_FORMAT, TEXTURE_FORMAT, TEXTURE_FORMAT, TEXTURE_FORMAT, SINGLE_FORMAT, TEXTURE_FORMAT,
 };
 constexpr size_t INPUT_COUNT = INPUT_FORMATS.size();
+// Written by rr_inputs.cs: the image before the particle layer and the depth of field guide.
+constexpr std::array GUIDE_FORMATS = {TEXTURE_FORMAT, SINGLE_FORMAT};
+constexpr size_t BEFORE_TRANSPARENCY_GUIDE = 0;
+constexpr size_t DEPTH_OF_FIELD_GUIDE = 1;
+// Frame number, then 8 bytes per pixel and one spare for pixels outside the image.
+constexpr uint64_t GUIDE_HEADER_SIZE = 16;
+constexpr uint64_t GUIDE_PIXEL_SIZE = 8;
 
 // What glass.hpp draws to: color with opacity, and motion vectors.
 constexpr std::array GLASS_FORMATS = {DXGI_FORMAT_R16G16B16A16_FLOAT, DXGI_FORMAT_R16G16_FLOAT};
 constexpr std::array<float, 4> NO_GLASS = {};
 
-// t0 to t7, u0 to u5, t8 to t10, u6, u8 to u16.
+// t0 to t7, u0 to u5, t8 to t10, u6, u8 to u16, u17 to u18.
 constexpr size_t READ_COUNT = SURFACE_COUNT + 5;
 constexpr size_t OUTPUT_DESCRIPTOR_OFFSET = READ_COUNT + INPUT_COUNT;
 // What ray reconstruction made, and the depth and motion vectors it got.
@@ -81,7 +88,8 @@ constexpr size_t OUTPUT_READ_COUNT = 3;
 constexpr size_t HISTORY_COUNT = 2;
 // The glass, the held weapon, the glass averaged once more, and as it was shown.
 constexpr size_t HISTORY_KIND_COUNT = 4;
-constexpr size_t DESCRIPTOR_COUNT = OUTPUT_DESCRIPTOR_OFFSET + OUTPUT_READ_COUNT + 2 + (HISTORY_KIND_COUNT * HISTORY_COUNT);
+constexpr size_t GUIDE_DESCRIPTOR_OFFSET = OUTPUT_DESCRIPTOR_OFFSET + OUTPUT_READ_COUNT + 2 + (HISTORY_KIND_COUNT * HISTORY_COUNT);
+constexpr size_t DESCRIPTOR_COUNT = GUIDE_DESCRIPTOR_OFFSET + GUIDE_FORMATS.size();
 constexpr DXGI_FORMAT WEAPON_FORMAT = DXGI_FORMAT_R10G10B10A2_UNORM;
 constexpr D3D12_SHADER_RESOURCE_VIEW_DESC DEPTH_VIEW = {
     .Format = DXGI_FORMAT_R32_FLOAT_X8X24_TYPELESS,
@@ -103,6 +111,9 @@ static const std::array<ngx::Model, 5> MODELS = {{
 // Where the shader reads what the reflection rays wrote.
 constexpr uint32_t DISTANCE_BUFFER_REGISTER = INPUT_COUNT + 1;
 constexpr uint32_t STILL_IMAGE_REGISTER = DISTANCE_BUFFER_REGISTER + 1;
+constexpr uint32_t GUIDE_REGISTER = STILL_IMAGE_REGISTER + 1 + (HISTORY_KIND_COUNT * HISTORY_COUNT);
+// Where the shader reads what the depth of field pass wrote.
+constexpr uint32_t GUIDE_BUFFER_REGISTER = GUIDE_REGISTER + static_cast<uint32_t>(GUIDE_FORMATS.size());
 // How many images of a paused game are averaged.
 constexpr uint32_t MAX_STILL_IMAGES = 64;
 // How many frames the light passes rely on an earlier success.
@@ -143,7 +154,8 @@ struct Constants {
   std::array<float, 2> jitter;
   // Reflection distance of the sky, or zero.
   float sky_reflection_distance;
-  uint32_t padding;
+  // A bit per guide to write.
+  uint32_t guides;
   // Rows that turn a view space normal into the space of the normals given to ray reconstruction.
   std::array<std::array<float, 4>, 3> normal_to_world;
 };
@@ -153,9 +165,11 @@ static_assert(offsetof(Constants, view_tangents) == 16 && offsetof(Constants, re
               && offsetof(Constants, normal_to_world) == 80);
 constexpr uint32_t CONSTANT_COUNT = sizeof(Constants) / sizeof(uint32_t);
 
-// Where the reflection rays write how far they went.
+// Written by the reflection rays (distances) and the depth of field pass (guides).
 struct ReflectionDistance {
   uint64_t gpu_address = 0;
+  // Zero while no guide is wanted.
+  uint64_t guide_address = 0;
   Size size = {};
 };
 
@@ -168,6 +182,9 @@ struct Feature {
   std::array<ComPtr<ID3D12Resource>, INPUT_COUNT> inputs;
   ComPtr<ID3D12Resource> output;
   ComPtr<ID3D12Resource> reflection_distance;
+  // Once a guide was wanted.
+  std::array<ComPtr<ID3D12Resource>, GUIDE_FORMATS.size()> guides;
+  ComPtr<ID3D12Resource> guide_buffer;
   // The average, once the game was paused.
   ComPtr<ID3D12Resource> still_image;
   uint32_t still_image_count = 0;
@@ -257,6 +274,7 @@ static float every_reflection_distance = 1.f;
 static float missed_ray_distance = 1.f;
 // Reflection distance on water.
 static float water_reflection_distance = 0.f;
+static float depth_of_field_guide = 1.f;
 
 static void Log(const std::string& message, reshade::log::level level = reshade::log::level::info) {
   reshade::log::message(level, ("metroexodusrr: " + message).c_str());
@@ -286,11 +304,19 @@ static void Pause(const char* reason) {
   state.needs_reset = true;
 }
 
+// A bit per guide.
+static uint32_t GetGuides() {
+  uint32_t guides = (depth_of_field_guide != 0.f ? 1u << DEPTH_OF_FIELD_GUIDE : 0u);
+  return guides;
+}
+
 // Without an address while nothing is to be written.
 static ReflectionDistance GetReflectionDistance() {
   if (!IsActive()) return {};
   const std::shared_lock lock(reflection_distance.mutex);
-  return reflection_distance.current;
+  auto current = reflection_distance.current;
+  if (GetGuides() == 0) current.guide_address = 0;
+  return current;
 }
 
 // Where to draw glass. Without views while it is not to be drawn.
@@ -385,7 +411,7 @@ static std::optional<std::string> CreatePasses(ID3D12Device* device) {
   }
   if (is_available == 0) return "not available, is nvngx_dlssd.dll in the game folder?";
 
-  const std::array<D3D12_DESCRIPTOR_RANGE, 5> ranges = {{
+  const std::array<D3D12_DESCRIPTOR_RANGE, 6> ranges = {{
       {.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV, .NumDescriptors = READ_COUNT},
       {.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_UAV,
        .NumDescriptors = INPUT_COUNT,
@@ -403,8 +429,12 @@ static std::optional<std::string> CreatePasses(ID3D12Device* device) {
        .NumDescriptors = 1 + (HISTORY_KIND_COUNT * HISTORY_COUNT),
        .BaseShaderRegister = STILL_IMAGE_REGISTER,
        .OffsetInDescriptorsFromTableStart = OUTPUT_DESCRIPTOR_OFFSET + OUTPUT_READ_COUNT + 1},
+      {.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_UAV,
+       .NumDescriptors = GUIDE_FORMATS.size(),
+       .BaseShaderRegister = GUIDE_REGISTER,
+       .OffsetInDescriptorsFromTableStart = GUIDE_DESCRIPTOR_OFFSET},
   }};
-  std::array<D3D12_ROOT_PARAMETER, 3> root_parameters = {};
+  std::array<D3D12_ROOT_PARAMETER, 4> root_parameters = {};
   root_parameters[0] = {
       .ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS,
       .Constants = {.Num32BitValues = CONSTANT_COUNT},
@@ -416,6 +446,10 @@ static std::optional<std::string> CreatePasses(ID3D12Device* device) {
   root_parameters[2] = {
       .ParameterType = D3D12_ROOT_PARAMETER_TYPE_UAV,
       .Descriptor = {.ShaderRegister = DISTANCE_BUFFER_REGISTER},
+  };
+  root_parameters[3] = {
+      .ParameterType = D3D12_ROOT_PARAMETER_TYPE_UAV,
+      .Descriptor = {.ShaderRegister = GUIDE_BUFFER_REGISTER},
   };
   const D3D12_ROOT_SIGNATURE_DESC signature_desc = {
       .NumParameters = static_cast<UINT>(root_parameters.size()),
@@ -471,6 +505,22 @@ static bool CreateTexture(ID3D12Device* device, const Size& size, DXGI_FORMAT fo
                                                    IID_PPV_ARGS(texture->ReleaseAndGetAddressOf())));
 }
 
+static bool CreateBuffer(ID3D12Device* device, uint64_t byte_size, ComPtr<ID3D12Resource>* buffer) {
+  const D3D12_HEAP_PROPERTIES heap_properties = {.Type = D3D12_HEAP_TYPE_DEFAULT};
+  const D3D12_RESOURCE_DESC desc = {
+      .Dimension = D3D12_RESOURCE_DIMENSION_BUFFER,
+      .Width = byte_size,
+      .Height = 1,
+      .DepthOrArraySize = 1,
+      .MipLevels = 1,
+      .SampleDesc = {.Count = 1},
+      .Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR,
+      .Flags = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS,
+  };
+  return SUCCEEDED(device->CreateCommittedResource(&heap_properties, D3D12_HEAP_FLAG_NONE, &desc, D3D12_RESOURCE_STATE_COMMON,
+                                                   nullptr, IID_PPV_ARGS(buffer->ReleaseAndGetAddressOf())));
+}
+
 static std::optional<std::string> CreateCurrent(ID3D12Device* device, ID3D12GraphicsCommandList* cmd_list,
                                                 const Size& render_size, const Size& output_size,
                                                 bool is_motion_at_render_size, const NVSDK_NGX_Parameter* game_parameters) {
@@ -489,20 +539,9 @@ static std::optional<std::string> CreateCurrent(ID3D12Device* device, ID3D12Grap
       return "could not create a texture";
     }
   }
-  const D3D12_RESOURCE_DESC buffer_desc = {
-      .Dimension = D3D12_RESOURCE_DIMENSION_BUFFER,
-      // One more, for what is outside of the image: the game may draw larger ones before this one is replaced.
-      .Width = ((static_cast<UINT64>(render_size[0]) * render_size[1]) + 1) * sizeof(uint32_t),
-      .Height = 1,
-      .DepthOrArraySize = 1,
-      .MipLevels = 1,
-      .SampleDesc = {.Count = 1},
-      .Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR,
-      .Flags = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS,
-  };
-  if (FAILED(device->CreateCommittedResource(&heap_properties, D3D12_HEAP_FLAG_NONE, &buffer_desc,
-                                             D3D12_RESOURCE_STATE_COMMON, nullptr,
-                                             IID_PPV_ARGS(&feature.reflection_distance)))) {
+  // One more, for what is outside of the image: the game may draw larger ones before this one is replaced.
+  if (!CreateBuffer(device, ((static_cast<uint64_t>(render_size[0]) * render_size[1]) + 1) * sizeof(uint32_t),
+                    &feature.reflection_distance)) {
     return "could not create a buffer";
   }
   if (!CreateTexture(device, output_size, TEXTURE_FORMAT, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, &feature.output)) {
@@ -711,6 +750,23 @@ static bool Evaluate(EvaluateFunction evaluate, ID3D12GraphicsCommandList* cmd_l
     return fail("could not create the still image");
   }
   feature.still_image_count = (is_still ? std::min(feature.still_image_count + 1, MAX_STILL_IMAGES) : 0);
+  const uint32_t wanted_guides = GetGuides();
+  for (size_t index = 0; index < GUIDE_FORMATS.size(); ++index) {
+    if ((wanted_guides & (1u << index)) == 0 || feature.guides[index] != nullptr) continue;
+    if (!CreateTexture(device.Get(), render_size, GUIDE_FORMATS[index], D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,
+                       &feature.guides[index])) {
+      return fail("could not create a guide");
+    }
+  }
+  if (wanted_guides != 0 && feature.guide_buffer == nullptr) {
+    const uint64_t pixel_count = (static_cast<uint64_t>(render_size[0]) * render_size[1]) + 1;
+    if (!CreateBuffer(device.Get(), GUIDE_HEADER_SIZE + (pixel_count * GUIDE_PIXEL_SIZE), &feature.guide_buffer)) {
+      return fail("could not create the guide buffer");
+    }
+    const std::unique_lock distance_lock(reflection_distance.mutex);
+    reflection_distance.current.guide_address = feature.guide_buffer->GetGPUVirtualAddress();
+  }
+  const uint32_t guides = (feature.guide_buffer != nullptr ? wanted_guides : 0u);
   state.descriptor_set = (state.descriptor_set + 1) % DESCRIPTOR_SET_COUNT;
   const UINT stride = device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
   const size_t heap_offset = state.descriptor_set * DESCRIPTOR_COUNT * stride;
@@ -766,6 +822,15 @@ static bool Evaluate(EvaluateFunction evaluate, ID3D12GraphicsCommandList* cmd_l
       device->CreateUnorderedAccessView(texture, nullptr, (texture == nullptr ? &NO_TEXTURE : nullptr), cpu_handle);
     }
   }
+  for (size_t index = 0; index < GUIDE_FORMATS.size(); ++index) {
+    cpu_handle.ptr += stride;
+    const D3D12_UNORDERED_ACCESS_VIEW_DESC no_guide = {
+        .Format = GUIDE_FORMATS[index],
+        .ViewDimension = D3D12_UAV_DIMENSION_TEXTURE2D,
+    };
+    auto* texture = feature.guides[index].Get();
+    device->CreateUnorderedAccessView(texture, nullptr, (texture == nullptr ? &no_guide : nullptr), cpu_handle);
+  }
   auto gpu_handle = state.heap->GetGPUDescriptorHandleForHeapStart();
   gpu_handle.ptr += heap_offset;
   // The game leaves that to this, see lighting_fixes.hpp.
@@ -812,18 +877,27 @@ static bool Evaluate(EvaluateFunction evaluate, ID3D12GraphicsCommandList* cmd_l
         .has_shown_glass = (feature.shown_glass_frame + 1 == frame ? 1u : 0u),
         .jitter = jitter,
         .sky_reflection_distance = (every_reflection_distance != 0.f ? SKY_REFLECTION_DISTANCE : 0.f),
-        .padding = 0,
+        .guides = guides,
         .normal_to_world = normal_to_world,
     };
     cmd_list->SetComputeRoot32BitConstants(0, CONSTANT_COUNT, &constants, 0);
     cmd_list->SetComputeRootDescriptorTable(1, gpu_handle);
     cmd_list->SetComputeRootUnorderedAccessView(2, feature.reflection_distance->GetGPUVirtualAddress());
+    // A root view needs a valid address; the shader reads the guides only when it writes one.
+    cmd_list->SetComputeRootUnorderedAccessView(
+        3, (guides != 0 ? feature.guide_buffer : feature.reflection_distance)->GetGPUVirtualAddress());
     cmd_list->Dispatch((size[0] + GROUP_SIZE - 1) / GROUP_SIZE, (size[1] + GROUP_SIZE - 1) / GROUP_SIZE, 1);
   };
 
   // For the reflection distance, glass and weapon written before; the game leaves its surfaces readable.
   const D3D12_RESOURCE_BARRIER written_barrier = {.Type = D3D12_RESOURCE_BARRIER_TYPE_UAV};
   cmd_list->ResourceBarrier(1, &written_barrier);
+  const auto transition_guides = [&](D3D12_RESOURCE_STATES before, D3D12_RESOURCE_STATES after) {
+    for (size_t index = 0; index < GUIDE_FORMATS.size(); ++index) {
+      if ((guides & (1u << index)) != 0) Transition(cmd_list, std::span(&feature.guides[index], 1), before, after);
+    }
+  };
+  transition_guides(D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
   Transition(cmd_list, feature.inputs, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
   if (is_glass_drawn) {
     Transition(cmd_list, feature.glass, D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
@@ -836,6 +910,7 @@ static bool Evaluate(EvaluateFunction evaluate, ID3D12GraphicsCommandList* cmd_l
     feature.shown_glass_frame = frame;
   }
   Transition(cmd_list, feature.inputs, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+  transition_guides(D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
 
   const auto get_input = [&feature](Input input) { return feature.inputs[static_cast<size_t>(input)].Get(); };
   auto* parameters = feature.parameters;
@@ -849,6 +924,11 @@ static bool Evaluate(EvaluateFunction evaluate, ID3D12GraphicsCommandList* cmd_l
   parameters->Set(NVSDK_NGX_Parameter_GBuffer_Roughness, get_input(Input::NORMAL_ROUGHNESS));
   state.camera = camera;
   parameters->Set(NVSDK_NGX_Parameter_DLSSD_SpecularHitDistance, get_input(Input::REFLECTION_DISTANCE));
+  // The parameters stay from frame to frame: one switched off has to be taken away.
+  for (const auto& [index, name] : {std::pair{BEFORE_TRANSPARENCY_GUIDE, NVSDK_NGX_Parameter_DLSSD_ColorBeforeTransparency},
+                                     std::pair{DEPTH_OF_FIELD_GUIDE, NVSDK_NGX_Parameter_DLSSD_DepthOfFieldGuide}}) {
+    parameters->Set(name, ((guides & (1u << index)) != 0 ? feature.guides[index].Get() : nullptr));
+  }
   parameters->Set(NVSDK_NGX_Parameter_DLSS_WORLD_TO_VIEW_MATRIX, static_cast<void*>(state.camera.world_to_view.data()));
   parameters->Set(NVSDK_NGX_Parameter_DLSS_VIEW_TO_CLIP_MATRIX, static_cast<void*>(state.camera.view_to_clip.data()));
   parameters->Set(NVSDK_NGX_Parameter_DLSS_Render_Subrect_Dimensions_Width, render_size[0]);

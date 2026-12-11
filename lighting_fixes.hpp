@@ -139,6 +139,9 @@ constexpr size_t LAMP_BLUR_VARIANT = 3;
 constexpr size_t LAMP_BLUR_DUMP_VARIANT = 4;
 // Bounce rays that pass through particles (particles.py): as the game starts them, the next one outside.
 constexpr size_t SEE_THROUGH_VARIANT = 2;
+// Depth of field: particles blurred, sharp, the game's; then the same writing the guides.
+constexpr size_t DEPTH_OF_FIELD_FAMILY = 3;
+constexpr size_t DEPTH_OF_FIELD_GUIDE_VARIANTS = DEPTH_OF_FIELD_FAMILY;
 constexpr std::span<const uint8_t> NO_CODE;
 
 struct PatchedShader {
@@ -187,8 +190,8 @@ static const std::array<PatchedShader, 81> PATCHED_SHADERS = {{
     {.hash = 0x781A8795, .stock_size = 3640, .kind = PassKind::GUARDED, .codes = {__black_fix_781A8795}},
     {.hash = 0x80D7914D, .stock_size = 3536, .kind = PassKind::GUARDED, .codes = {__black_fix_80D7914D}},
     {.hash = 0x8FD1FA59, .stock_size = 3692, .kind = PassKind::PROBES, .codes = {__black_fix_8FD1FA59, __quick_light_8FD1FA59}},
-    // Puts the particles on the image, which it blurs where it is out of focus.
-    {.hash = 0x8454AF2E, .stock_size = 10486, .kind = PassKind::DEPTH_OF_FIELD, .codes = {__particle_dof_8454AF2E, __sharp_dof_8454AF2E}},
+    // Depth of field, also composites the particles.
+    {.hash = 0x8454AF2E, .stock_size = 10486, .kind = PassKind::DEPTH_OF_FIELD, .codes = {__particle_dof_8454AF2E, __sharp_dof_8454AF2E, NO_CODE, __particle_dof_guides_8454AF2E, __sharp_dof_guides_8454AF2E, __dof_guides_8454AF2E}},
     {.hash = 0x3486E040, .stock_size = 2484, .kind = PassKind::FOG_CELLS, .codes = {__fog_integration}},
     {.hash = 0xC3B6B747, .stock_size = 13180, .kind = PassKind::FOG_LIGHTING, .codes = {__black_fix_C3B6B747, __fog_shadow_C3B6B747, __black_fix_fast_C3B6B747, __fog_shadow_fast_C3B6B747}},
     {.hash = 0xDB33B0B7, .stock_size = 15388, .kind = PassKind::FOG_LIGHTING, .codes = {__black_fix_DB33B0B7, __fog_shadow_DB33B0B7, __black_fix_fast_DB33B0B7, __fog_shadow_fast_DB33B0B7}},
@@ -390,6 +393,18 @@ static size_t GetReflectionHitsVariant() {
   return 1 + (particle_fix == 2.f ? 1 : 0) + (lamp_blur == 2.f ? 2 : 0);
 }
 
+// Without the guides; an empty slot is the game's own pass.
+static size_t GetDepthOfFieldVariant() {
+  size_t variant = DEPTH_OF_FIELD_FAMILY - 1;
+  if (ray_reconstruction::UsesRawLight()) {
+    variant = 1;
+  } else if (smoke_blur_fix != 0.f && ray_reconstruction::is_everything_blurred.load()) {
+    // Glass is in the particle layer without depth and would blur with the background.
+    variant = 0;
+  }
+  return variant;
+}
+
 static reshade::api::pipeline SelectPipeline(const PatchedPipeline& patched) {
   reshade::api::pipeline selected = {0};
   switch (patched.kind) {
@@ -475,12 +490,7 @@ static reshade::api::pipeline SelectPipeline(const PatchedPipeline& patched) {
       }
       break;
     case PassKind::DEPTH_OF_FIELD:
-      if (ray_reconstruction::UsesRawLight()) {
-        selected = patched.variants[1];
-      } else if (smoke_blur_fix != 0.f && ray_reconstruction::is_everything_blurred.load()) {
-        // Glass is in the particle layer, which has no depth: it would be blurred with the background.
-        selected = patched.variants[0];
-      }
+      selected = patched.variants[GetDepthOfFieldVariant()];
       break;
     case PassKind::REFLECTION_TRACE: {
       const size_t first = GetReflectionVariant(patched);
@@ -566,6 +576,10 @@ static std::array<reshade::api::pipeline, VARIANT_COUNT> CreateVariants(
       continue;
     }
     if (kind == PassKind::LIGHT_BLUR && variant == STEADY_BLUR_VARIANT && !has_injected_params) continue;
+    if (kind == PassKind::DEPTH_OF_FIELD && variant >= DEPTH_OF_FIELD_GUIDE_VARIANTS
+        && variant < DEPTH_OF_FIELD_GUIDE_VARIANTS + DEPTH_OF_FIELD_FAMILY && !has_injected_params) {
+      continue;
+    }
     if (kind == PassKind::INDIRECT_LIGHT && variant == GLOSSY_CAP_VARIANT && !has_injected_params) continue;
     // The dumps write through them.
     const bool is_dump = (kind == PassKind::BOUNCE_RAYS && variant == RAY_DUMP_VARIANT)
@@ -678,6 +692,9 @@ static void OnInitPipeline(reshade::api::device* device, reshade::api::pipeline_
                                       static_cast<size_t>(subobject - stock_subobjects.begin()), *patched_shader,
                                       has_injected_params);
   }
+  if (patched.kind == PassKind::DEPTH_OF_FIELD && !has_injected_params) {
+    Log("the depth of field pass has no room for ray reconstruction's guides", reshade::log::level::warning);
+  }
   if (patched.kind == PassKind::LIGHT_HISTORY && has_injected_params) {
     reshade::api::shader_desc copy_desc = {.code = __copy_motion.data(), .code_size = __copy_motion.size()};
     const reshade::api::pipeline_subobject copy_subobject = {
@@ -771,6 +788,8 @@ static void OnBindPipeline(reshade::api::command_list* cmd_list, reshade::api::p
                              || (patched.kind == PassKind::INDIRECT_LIGHT && patched.variants[GLOSSY_CAP_VARIANT].handle != 0)
                              || ((patched.kind == PassKind::REFLECTION_HITS || patched.kind == PassKind::WATER_HITS)
                                  && patched.variants[REFLECTION_DISTANCE_VARIANTS].handle != 0)
+                             || (patched.kind == PassKind::DEPTH_OF_FIELD
+                                 && patched.variants[DEPTH_OF_FIELD_GUIDE_VARIANTS].handle != 0)
                          );
   if (auto* data = renodx::utils::data::Get<CommandListData>(cmd_list); data != nullptr) {
     SetActive(data, is_active);
@@ -1046,6 +1065,46 @@ static void ChooseFlaggedReflections(reshade::api::command_list* cmd_list, const
                      WRITES_DISTANCE | ROUGH_METAL_RAYS | (ssr_fix != 0.f ? SCREEN_SPACE_FIX : 0u));
 }
 
+// Before the depth of field pass draws: the variant writing the guides. b0,space77: width, frame, height.
+static void BindGuideWriter(reshade::api::command_list* cmd_list, const PatchedPipeline& pass) {
+  const auto target = ray_reconstruction::GetReflectionDistance();
+  const size_t variant = GetDepthOfFieldVariant();
+  // Only the first family has guide variants.
+  if (target.guide_address == 0 || variant >= DEPTH_OF_FIELD_FAMILY) return;
+  const auto& pipeline = pass.variants[DEPTH_OF_FIELD_GUIDE_VARIANTS + variant];
+  if (pipeline.handle == 0) return;
+  pipeline_tracking::InjectedParams injected;
+  if (!pipeline_tracking::injected_layouts.if_contains(
+          pass.layout.handle, [&injected](const auto& entry) { injected = entry.second; })) {
+    return;
+  }
+  const std::array<uint32_t, 3> constants = {target.size[0], static_cast<uint32_t>(pipeline_tracking::frame_index.load()),
+                                             target.size[1]};
+  auto* native_list = reinterpret_cast<ID3D12GraphicsCommandList*>(cmd_list->get_native());
+  native_list->SetGraphicsRootUnorderedAccessView(injected.write_buffer, target.guide_address);
+  native_list->SetGraphicsRoot32BitConstants(injected.constants, static_cast<UINT>(constants.size()), constants.data(), 0);
+  native_list->SetPipelineState(reinterpret_cast<ID3D12PipelineState*>(pipeline.handle));
+}
+
+static void WriteGuides(reshade::api::command_list* cmd_list) {
+  if (active_list_count.load(std::memory_order_relaxed) == 0) return;
+  const auto* data = renodx::utils::data::Get<CommandListData>(cmd_list);
+  if (data == nullptr || !data->is_active || data->pass.kind != PassKind::DEPTH_OF_FIELD) return;
+  BindGuideWriter(cmd_list, data->pass);
+}
+
+static bool OnDraw(reshade::api::command_list* cmd_list, uint32_t vertex_count, uint32_t instance_count,
+                   uint32_t first_vertex, uint32_t first_instance) {
+  WriteGuides(cmd_list);
+  return false;
+}
+
+static bool OnDrawIndexed(reshade::api::command_list* cmd_list, uint32_t index_count, uint32_t instance_count,
+                          uint32_t first_index, int32_t vertex_offset, uint32_t first_instance) {
+  WriteGuides(cmd_list);
+  return false;
+}
+
 static bool OnDispatch(reshade::api::command_list* cmd_list, uint32_t group_count_x, uint32_t group_count_y,
                        uint32_t /*group_count_z*/) {
   if (active_list_count.load(std::memory_order_relaxed) == 0) return false;
@@ -1082,6 +1141,8 @@ static bool OnDrawOrDispatchIndirect(reshade::api::command_list* cmd_list, resha
     BindLevels(cmd_list, data->pass);
   } else if (data->reads_appended_buffer && data->pass.kind == PassKind::LIGHT_BLUR) {
     BindRawBlur(cmd_list, data->pass);
+  } else if (data->pass.kind == PassKind::DEPTH_OF_FIELD) {
+    BindGuideWriter(cmd_list, data->pass);
   } else if (data->pass.kind == PassKind::REFLECTION_TRACE) {
     if (data->reads_appended_buffer) {
       BindMotionVectors(cmd_list, data->pass);
@@ -1301,6 +1362,8 @@ static void Attach() {
   reshade::register_event<reshade::addon_event::bind_pipeline>(OnBindPipeline);
   reshade::register_event<reshade::addon_event::dispatch>(OnDispatch);
   reshade::register_event<reshade::addon_event::draw_or_dispatch_indirect>(OnDrawOrDispatchIndirect);
+  reshade::register_event<reshade::addon_event::draw>(OnDraw);
+  reshade::register_event<reshade::addon_event::draw_indexed>(OnDrawIndexed);
   reshade::register_event<reshade::addon_event::destroy_device>(OnDestroyDevice);
 }
 
@@ -1315,6 +1378,8 @@ static void Detach() {
   reshade::unregister_event<reshade::addon_event::bind_pipeline>(OnBindPipeline);
   reshade::unregister_event<reshade::addon_event::dispatch>(OnDispatch);
   reshade::unregister_event<reshade::addon_event::draw_or_dispatch_indirect>(OnDrawOrDispatchIndirect);
+  reshade::unregister_event<reshade::addon_event::draw>(OnDraw);
+  reshade::unregister_event<reshade::addon_event::draw_indexed>(OnDrawIndexed);
   reshade::unregister_event<reshade::addon_event::destroy_device>(OnDestroyDevice);
 }
 

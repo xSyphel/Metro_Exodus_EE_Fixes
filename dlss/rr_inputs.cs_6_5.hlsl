@@ -6,9 +6,9 @@ Texture2D<float4> game_material : register(t2);
 Texture2D<float4> game_color : register(t3);
 // How far heat haze and wavy glass shift the image.
 Texture2D<float4> game_distortion : register(t4);
-// The moving glass in the image, premultiplied with its opacity. The game draws it with the smoke, over all of it.
+// Moving glass, premultiplied by opacity; drawn with the smoke.
 Texture2D<float4> game_glass : register(t5);
-// What the game multiplied its image with before it compressed it.
+// Exposure applied before compression.
 Texture2D<float> game_exposure : register(t6);
 // previous uv - uv
 Texture2D<float2> game_glass_motion : register(t7);
@@ -20,13 +20,17 @@ RWTexture2D<float4> normal_roughness : register(u2);
 RWTexture2D<float4> linear_color : register(u3);
 RWTexture2D<float> reflection_distance : register(u4);
 RWTexture2D<float4> glass_layer : register(u5);
-// The color of glass per opacity, averaged over time, and how many frames it is made of. Also the same averaged once more.
+// Glass color per opacity averaged over time with its frame count, and a second average.
 RWTexture2D<float4> glass_history : register(u9);
 RWTexture2D<float4> previous_glass : register(u10);
 RWTexture2D<float4> steady_glass : register(u13);
 RWTexture2D<float4> previous_steady_glass : register(u14);
-// Written by the reflection rays: the distance as 16 bit float, and above it the number of the frame.
+// From the reflection rays: distance as 16 bit float, frame number above it.
 RWByteAddressBuffer game_reflection_distance : register(u7);
+RWTexture2D<float4> color_before_transparency : register(u17);
+RWTexture2D<float> depth_of_field_guide : register(u18);
+// From the depth of field pass: frame number, then per pixel the image before particles (red < 0: none) and the guide.
+RWByteAddressBuffer game_guides : register(u19);
 
 cbuffer Constants : register(b0) {
   uint2 size;
@@ -45,35 +49,36 @@ cbuffer Constants : register(b0) {
   float2 jitter;
   // Reflection distance of the sky, or zero.
   float sky_reflection_distance;
-  uint padding;
+  // A bit per guide to write: the image before particles, the depth of field.
+  uint guides;
   // Rows that turn a view space normal into the space of the normals given to ray reconstruction.
   float4 normal_to_world[3];
 }
 
 // From the pass that applies the haze.
 static const float HAZE_SCALE = 0.035f;
-// What kind of surface it is, beside the normal.
+// Surface kind, stored beside the normal.
 static const uint HAIR = 2u;
 static const float HAIR_SPECULAR = 0.05f;
 static const float3 LUMA = float3(0.299f, 0.587f, 0.114f);
 static const float MAX_BRIGHTNESS = 0.9995f;
-// What is behind glass that hides more than this cannot be told any more.
+// Behind glass more opaque than this, nothing can be recovered.
 static const float MIN_TRANSPARENCY = 0.05f;
-// Below this it is taken from the clearer glass around.
+// Below this, taken from clearer glass nearby.
 static const float FILL_TRANSPARENCY = 0.25f;
 static const int GLASS_RADIUS = 2;
 static const float GLASS_FALLOFF = 0.25f;
 static const float MAX_GLASS_FRAMES = 12.f;
-// How far the second average may be from the first, which follows changes faster.
+// Largest difference between the second average and the faster first one.
 static const float LARGEST_GLASS_CHANGE = 0.5f;
-// What is this much brighter than the average is no shadow edge that moved, but a spark or a flash: it is not averaged.
+// Brighter than this times the average: a spark or flash, not averaged.
 static const float LARGEST_GLASS_LIGHT = 10.f;
-// Where less of the glass around is at all, it ends.
+// Glass ends where less of it is around.
 static const float GLASS_END = 0.9f;
-// Glass that hides less is mostly what it mirrors.
+// Below this opacity, glass is mostly reflection.
 static const float MIRRORING_OPACITY = 0.05f;
 
-// Karis, "Physically Based Shading on Mobile": how much a surface reflects from all directions together.
+// Specular albedo: Karis, "Physically Based Shading on Mobile".
 float3 GetSpecularAlbedo(float3 specular, float roughness, float n_dot_v) {
   const float4 r = roughness * float4(-1.f, -0.0275f, -0.572f, 0.022f) + float4(1.f, 0.0425f, 1.04f, -0.04f);
   const float a004 = min(r.x * r.x, exp2(-9.28f * n_dot_v)) * r.x + r.y;
@@ -110,7 +115,7 @@ void main(uint3 id : SV_DispatchThreadID) {
   const float3 direction = normalize(float3(clip * view_extent, 1.f));
   const bool is_sky = game_depth[source] == 0.f;
   if (is_sky) {
-    // The game never clears its surfaces under the sky: ray reconstruction would hold the old shapes.
+    // The game never clears its surfaces under the sky.
     specular_albedo[id.xy] = float4(0.f, 0.f, 0.f, 1.f);
     normal_roughness[id.xy] = float4(ToGuideSpace(-direction), 1.f);
   } else {
@@ -120,7 +125,7 @@ void main(uint3 id : SV_DispatchThreadID) {
     const float3 normal = length_squared > 1e-6f ? stored_normal * rsqrt(length_squared) : -direction;
     const float4 material = game_material[source];
     const float roughness = saturate(1.f - material.r);
-    // As the game does when it puts the indirect light together: hair holds something else there.
+    // As the game's indirect light combine: hair stores something else there.
     const float3 specular = uint(surface.w * 3.001f) == HAIR ? HAIR_SPECULAR : material.gba;
     diffuse_albedo[id.xy] = float4(game_albedo[source].rgb, 1.f);
     specular_albedo[id.xy] = float4(GetSpecularAlbedo(specular, roughness, saturate(-dot(normal, direction))), 1.f);
@@ -220,7 +225,7 @@ void main(uint3 id : SV_DispatchThreadID) {
         }
         shown = lerp(shown, (steady_color + flash) * exposure * glass.a, saturate(glass.a / MIRRORING_OPACITY));
       }
-      // Dust in front of it: what that hides of the glass, and where nothing is seen through the glass, the dust itself.
+      // Dust in front: what it hides of the glass, or the dust itself where the glass is opaque.
       const float3 dust = max(0.f, rest - transparency * linear_result) * (1.f - smoothstep(0.f, FILL_TRANSPARENCY, transparency));
       shown = max(0.f, shown + min(0.f, rest) + dust);
     }
@@ -229,6 +234,21 @@ void main(uint3 id : SV_DispatchThreadID) {
     glass_layer[id.xy] = float4(shown, glass.a);
   }
   linear_color[id.xy] = float4(linear_result, 1.f);
+  if (guides != 0u) {
+    // Where nothing is drawn over the image, the same color as the input.
+    float3 before = linear_result;
+    float guide = 0.f;
+    if (game_guides.Load(0u) == frame) {
+      const uint2 value = game_guides.Load2(16u + (id.y * size.x + id.x) * 8u);
+      const float red = f16tof32(value.x & 0xFFFFu);
+      if (red >= 0.f) {
+        before = Expand(float3(red, f16tof32(value.x >> 16u), f16tof32(value.y & 0xFFFFu)));
+      }
+      guide = f16tof32(value.y >> 16u);
+    }
+    if ((guides & 1u) != 0u) color_before_transparency[id.xy] = float4(before, 1.f);
+    if ((guides & 2u) != 0u) depth_of_field_guide[id.xy] = isfinite(guide) ? guide : 0.f;
+  }
   // The sky's color as its albedo, so stars and clouds stay detail.
   if (is_sky) {
     diffuse_albedo[id.xy] = float4(linear_result / (1.f + max(linear_result.r, max(linear_result.g, linear_result.b))), 1.f);
