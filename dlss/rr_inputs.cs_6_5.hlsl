@@ -43,7 +43,7 @@ cbuffer Constants : register(b0) {
   float2 near_blur;
   uint has_shown_glass;
   float2 jitter;
-  // What the sky reflects from: NVIDIA's value for it, or zero.
+  // Reflection distance of the sky, or zero.
   float sky_reflection_distance;
   uint padding;
   // Rows that turn a view space normal into the space of the normals given to ray reconstruction.
@@ -229,7 +229,7 @@ void main(uint3 id : SV_DispatchThreadID) {
     glass_layer[id.xy] = float4(shown, glass.a);
   }
   linear_color[id.xy] = float4(linear_result, 1.f);
-  // As in NVIDIA's sample: the sky's own color as its albedo, so stars and clouds count as detail, not as noise to average.
+  // The sky's color as its albedo, so stars and clouds stay detail.
   if (is_sky) {
     diffuse_albedo[id.xy] = float4(linear_result / (1.f + max(linear_result.r, max(linear_result.g, linear_result.b))), 1.f);
   }

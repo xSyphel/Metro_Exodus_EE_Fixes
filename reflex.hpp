@@ -212,7 +212,7 @@ static renodx::utils::settings::Settings settings = {
         .binding = &reflex_mode,
         .value_type = renodx::utils::settings::SettingValueType::INTEGER,
         .default_value = 0.f,
-        .label = "NVIDIA Reflex",
+        .label = "Reflex",
         .section = menu::DISPLAY,
         .tooltip = "Reduces input latency by starting each frame just in time instead of queuing finished frames for the GPU.\n"
                    "Boost also keeps the GPU clocks up.",
@@ -226,7 +226,7 @@ static renodx::utils::settings::Settings settings = {
         .on_draw = [] {
           const std::unique_lock lock(state.mutex);
           if (state.device == nullptr) {
-            ImGui::TextUnformatted("NVIDIA Reflex is not available");
+            ImGui::TextUnformatted("Reflex is not available");
             return false;
           }
           if (state.report == nullptr) {

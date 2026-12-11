@@ -219,7 +219,7 @@ static renodx::utils::settings::Settings settings = {
         .default_value = 0.f,
         .label = "DLSS model type",
         .section = menu::RENDERING,
-        .tooltip = "Game: what the game or the NVIDIA app chooses.\n"
+        .tooltip = "Game: what the game or a driver override chooses.\n"
                    "CNN: older convolutional networks, light and soft.\n"
                    "Transformer: newer networks, sharper and heavier.\n\n"
                    "Has no effect when using ray reconstruction.",

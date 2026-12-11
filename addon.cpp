@@ -42,6 +42,8 @@
 namespace {
 
 float borderless_setting = 1.f;
+// Off: rendering options and fixes act as 0, choices are kept. Not saved.
+float enhancements_setting = 1.f;
 // As loaded: the swapchain flags it controls cannot change while the game runs.
 bool is_borderless = false;
 
@@ -57,7 +59,20 @@ std::atomic<uint64_t> next_focus_attempt = 0;
 constexpr const char* SETTINGS_SECTION = "renodx-metroexoduseefixes";
 constexpr const char* OLD_SETTINGS_SECTION = "renodx";
 
+void WriteSettings();
+
 renodx::utils::settings::Settings settings = {
+    new renodx::utils::settings::Setting{
+        .binding = &enhancements_setting,
+        .value_type = renodx::utils::settings::SettingValueType::BOOLEAN,
+        .default_value = 1.f,
+        .label = "Enable/Disable all",
+        .section = metroexodus::menu::RENDERING,
+        .tooltip = "Off: Rendering and Bug Fixes work as in the game, for comparing.\n"
+                   "Settings that need a restart are not changed.",
+        .on_change_value = [](float /*previous*/, float /*current*/) { WriteSettings(); },
+        .is_global = true,
+    },
     new renodx::utils::settings::Setting{
         .key = "Borderless",
         .binding = &borderless_setting,
@@ -65,7 +80,7 @@ renodx::utils::settings::Settings settings = {
         .default_value = 1.f,
         .label = "Borderless Fullscreen",
         .section = metroexodus::menu::DISPLAY,
-        .tooltip = "Runs the game's fullscreen as a borderless window over the whole screen, for instant alt-tabbing.\n"
+        .tooltip = "Runs the game's fullscreen as a borderless window over the whole screen, for quicker alt-tabbing.\n"
                    "Needs a restart.",
         .is_global = true,
     },
@@ -84,18 +99,21 @@ renodx::utils::settings::Settings settings = {
 // What takes effect when the game starts, with any preset of the game.
 const std::array<std::string_view, 5> STARTUP_KEYS = {"Borderless", "PoolSize", "PhysXFix", "DecalBias", "DlssFixes"};
 
-// Other presets than Extreme have other shaders: every setting acts as 0 meanwhile.
+// Settings act as 0 with presets other than Extreme (other shaders), and while "Enable/Disable all" is off.
 void AddLock() {
   for (auto* setting : settings) {
     if (setting->section == metroexodus::menu::ABOUT || setting->section == metroexodus::menu::DEBUG) continue;
     if (std::ranges::find(STARTUP_KEYS, setting->key) != STARTUP_KEYS.end()) continue;
-    setting->is_enabled = [is_enabled = setting->is_enabled] {
-      return !metroexodus::dlss::is_locked.load() && (is_enabled == nullptr || is_enabled());
+    if (setting->binding == &enhancements_setting) continue;
+    const bool is_enhancement = setting->section != metroexodus::menu::DISPLAY;
+    const auto is_off = [is_enhancement] {
+      return metroexodus::dlss::is_locked.load() || (is_enhancement && enhancements_setting == 0.f);
+    };
+    setting->is_enabled = [is_enabled = setting->is_enabled, is_off] {
+      return !is_off() && (is_enabled == nullptr || is_enabled());
     };
     if (setting->binding == nullptr) continue;
-    setting->parse = [parse = setting->parse](float value) {
-      return parse(metroexodus::dlss::is_locked.load() ? 0.f : value);
-    };
+    setting->parse = [parse = setting->parse, is_off](float value) { return parse(is_off() ? 0.f : value); };
   }
   settings.insert(settings.begin(), new renodx::utils::settings::Setting{
                                         .value_type = renodx::utils::settings::SettingValueType::CUSTOM,
@@ -108,13 +126,17 @@ void AddLock() {
                                     });
 }
 
+void WriteSettings() {
+  for (auto* setting : settings) {
+    if (setting->binding == nullptr || setting->binding == &enhancements_setting) continue;
+    setting->Write();
+  }
+}
+
 void UpdateLock() {
   const bool is_locked = metroexodus::dlss::IsOtherPreset();
   if (metroexodus::dlss::is_locked.exchange(is_locked) == is_locked) return;
-  for (auto* setting : settings) {
-    if (setting->binding == nullptr) continue;
-    setting->Write();
-  }
+  WriteSettings();
   reshade::log::message(reshade::log::level::info, is_locked ? "metroexodus: off, the preset is not Extreme"
                                                              : "metroexodus: on, the preset is Extreme");
 }

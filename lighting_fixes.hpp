@@ -328,8 +328,8 @@ static float glossy_fix = 1.f;
 static float sparkle_fix = 1.f;
 static float rays_first = 0.f;
 static float water_fix = 1.f;
-// Off, the held weapon, or everything. Also those of the sun in rt_shadows.hpp.
-static float screen_space_shadows = 1.f;
+// Off, weapon or everything; also used by rt_shadows.hpp. Disabled for now.
+static float screen_space_shadows = 0.f;
 static float storm_fix = 1.f;
 static float beam_trail_fix = 1.f;
 static float fog_cells_fix = 1.f;
@@ -1111,6 +1111,8 @@ static void OnDestroyDevice(reshade::api::device* device) {
 }
 
 static renodx::utils::settings::Settings settings = {
+    // Screen space shadows are off for now.
+#if 0
     new renodx::utils::settings::Setting{
         .key = "WeaponSelfShadows",
         .binding = &screen_space_shadows,
@@ -1124,6 +1126,7 @@ static renodx::utils::settings::Settings settings = {
         .labels = {"Off", "Weapon", "Everything"},
         .is_global = true,
     },
+#endif
     new renodx::utils::settings::Setting{
         .key = "RaysFirst",
         .binding = &rays_first,
@@ -1132,8 +1135,8 @@ static renodx::utils::settings::Settings settings = {
         .label = "Prioritize ray traced reflections",
         .section = menu::RENDERING,
         .tooltip = "Uses ray tracing instead of screen space reflections wherever rays reach (96 m), so that reflections no\n"
-                   "longer break at screen borders or behind objects. Water is done by the Water reflection fix.\n"
-                   "Needs ray traced reflections in the game's settings, costs performance.",
+                   "longer break at screen borders or behind objects.\n"
+                   "Needs ray traced reflections in the game's settings.",
         .labels = {"Off", "On, except on the weapon", "On, weapon too"},
         .is_global = true,
     },
