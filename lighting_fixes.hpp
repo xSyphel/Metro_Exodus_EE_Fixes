@@ -93,10 +93,15 @@ enum class PassKind : uint8_t {
   SKIN,
 };
 
-constexpr size_t VARIANT_COUNT = 14;
+constexpr size_t VARIANT_COUNT = 30;
 // The variants with motion vectors are the odd ones.
 constexpr size_t VARIANTS_PER_MODE = 2;
+// Of the reflection trace: a pair for each RaysFirst mode.
+constexpr size_t VARIANTS_PER_FAMILY = 6;
 constexpr size_t METAL_VARIANTS = 6;
+// Without the screen space reflection fix; an empty slot is the game's own pass.
+constexpr size_t UNFIXED_REFLECTION_VARIANTS = 18;
+constexpr size_t UNFIXED_METAL_VARIANTS = 24;
 constexpr size_t FAST_HISTORY_VARIANT = 2;
 constexpr size_t RAW_HISTORY_VARIANT = 3;
 constexpr size_t STEADY_HISTORY_VARIANT = 4;
@@ -179,7 +184,7 @@ static const std::array<PatchedShader, 81> PATCHED_SHADERS = {{
     {.hash = 0xDB33B0B7, .stock_size = 15388, .kind = PassKind::FOG_LIGHTING, .codes = {__black_fix_DB33B0B7, __fog_shadow_DB33B0B7, __black_fix_fast_DB33B0B7, __fog_shadow_fast_DB33B0B7}},
     {.hash = 0x46A30F7A, .stock_size = 9212, .kind = PassKind::REFLECTION_TRACE, .codes = {__reflections_46A30F7A, __reflections_motion_46A30F7A}},
     {.hash = 0xDADAECBD, .stock_size = 6856, .kind = PassKind::REFLECTION_TRACE, .codes = {__reflections_DADAECBD, __reflections_motion_DADAECBD}},
-    {.hash = 0xDD9E385D, .stock_size = 8300, .kind = PassKind::REFLECTION_TRACE, .codes = {__reflections_DD9E385D, __reflections_motion_DD9E385D, __reflections_rays_DD9E385D, __reflections_rays_motion_DD9E385D, __reflections_rays_weapon_DD9E385D, __reflections_rays_weapon_motion_DD9E385D, __reflections_metal_DD9E385D, __reflections_metal_motion_DD9E385D, __reflections_metal_rays_DD9E385D, __reflections_metal_rays_motion_DD9E385D, __reflections_metal_rays_weapon_DD9E385D, __reflections_metal_rays_weapon_motion_DD9E385D}},
+    {.hash = 0xDD9E385D, .stock_size = 8300, .kind = PassKind::REFLECTION_TRACE, .codes = {__reflections_DD9E385D, __reflections_motion_DD9E385D, __reflections_rays_DD9E385D, __reflections_rays_motion_DD9E385D, __reflections_rays_weapon_DD9E385D, __reflections_rays_weapon_motion_DD9E385D, __reflections_metal_DD9E385D, __reflections_metal_motion_DD9E385D, __reflections_metal_rays_DD9E385D, __reflections_metal_rays_motion_DD9E385D, __reflections_metal_rays_weapon_DD9E385D, __reflections_metal_rays_weapon_motion_DD9E385D, NO_CODE, NO_CODE, NO_CODE, NO_CODE, NO_CODE, NO_CODE, NO_CODE, NO_CODE, __reflections_rays_unfixed_DD9E385D, NO_CODE, __reflections_rays_weapon_unfixed_DD9E385D, NO_CODE, __reflections_metal_unfixed_DD9E385D, NO_CODE, __reflections_metal_rays_unfixed_DD9E385D, NO_CODE, __reflections_metal_rays_weapon_unfixed_DD9E385D}},
     {.hash = 0xE2279C83, .stock_size = 19664, .kind = PassKind::REFLECTION_TRACE, .codes = {__reflections_E2279C83, __reflections_motion_E2279C83}},
     {.hash = 0xF4AD2DEA, .stock_size = 6620, .kind = PassKind::REFLECTION_TRACE, .codes = {__reflections_F4AD2DEA, __reflections_motion_F4AD2DEA}},
     {.hash = 0x018B5278, .stock_size = 31510, .kind = PassKind::WATER, .codes = {__water_rays_018B5278}},
@@ -353,15 +358,19 @@ static bool HasMotionVectors() {
          && pipeline_tracking::frame_index.load() - motion_vectors.copied_frame <= 2;
 }
 
-// The variant without motion vectors that fits the settings. Zero where there is only one.
+// The variant without motion vectors that fits the settings; an empty slot is the game's own pass.
 static size_t GetReflectionVariant(const PatchedPipeline& patched) {
-  const size_t variant = static_cast<size_t>(rays_first) * VARIANTS_PER_MODE;
-  if (variant >= METAL_VARIANTS) return 0;
+  size_t mode = static_cast<size_t>(rays_first) * VARIANTS_PER_MODE;
+  if (mode >= VARIANTS_PER_FAMILY) mode = 0;
+  const bool is_fixed = ssr_fix != 0.f;
   // Their noise needs a denoiser.
-  if (ray_reconstruction::UsesRawLight() && patched.variants[METAL_VARIANTS + variant].handle != 0) {
-    return METAL_VARIANTS + variant;
+  if (ray_reconstruction::UsesRawLight()) {
+    const size_t metal = (is_fixed ? METAL_VARIANTS : UNFIXED_METAL_VARIANTS) + mode;
+    if (patched.variants[metal].handle != 0) return metal;
   }
-  return (patched.variants[variant].handle != 0 ? variant : 0);
+  const size_t family = (is_fixed ? 0 : UNFIXED_REFLECTION_VARIANTS);
+  // The other screen space passes have no rays first.
+  return family + (patched.variants[family + mode].handle != 0 ? mode : 0);
 }
 
 // Of what reflection rays hit, counted from the first one with the distance for those writing it down.
@@ -461,12 +470,12 @@ static reshade::api::pipeline SelectPipeline(const PatchedPipeline& patched) {
         selected = patched.variants[0];
       }
       break;
-    case PassKind::REFLECTION_TRACE:
-      if (const size_t first = GetReflectionVariant(patched); first != 0 || ssr_fix != 0.f) {
-        const auto& with_motion = patched.variants[first + 1];
-        selected = (with_motion.handle != 0 && HasMotionVectors() ? with_motion : patched.variants[first]);
-      }
+    case PassKind::REFLECTION_TRACE: {
+      const size_t first = GetReflectionVariant(patched);
+      const auto& with_motion = patched.variants[first + 1];
+      selected = (with_motion.handle != 0 && HasMotionVectors() ? with_motion : patched.variants[first]);
       break;
+    }
     case PassKind::WATER_RAYS:
       if (water_fix != 0.f) {
         selected = patched.variants[0];
@@ -510,9 +519,8 @@ static reshade::api::pipeline GetBoundPipeline(reshade::api::pipeline original) 
     return original;
   }
   if (patched.kind == PassKind::REFLECTION_TRACE) {
-    const size_t variant = GetReflectionVariant(patched);
-    const bool is_replaced = (variant != 0 || ssr_fix != 0.f) && patched.variants[variant].handle != 0;
-    return (is_replaced ? patched.variants[variant] : original);
+    const auto& variant = patched.variants[GetReflectionVariant(patched)];
+    return (variant.handle != 0 ? variant : original);
   }
   return SelectPipeline(patched);
 }
@@ -812,7 +820,7 @@ static void CopyMotionVectors(reshade::api::command_list* cmd_list, const Patche
     measured = pass.variants[FAST_HISTORY_VARIANT];
   }
   if (pass.motion_copy.handle == 0 || group_count_x == 0 || group_count_y == 0) return;
-  if (ssr_fix == 0.f && rays_first == 0.f && measured.handle == 0) return;
+  if (ssr_fix == 0.f && measured.handle == 0) return;
   pipeline_tracking::InjectedParams injected;
   if (!pipeline_tracking::injected_layouts.if_contains(
           pass.layout.handle, [&injected](const auto& entry) { injected = entry.second; })) {
