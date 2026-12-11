@@ -131,6 +131,8 @@ constexpr size_t RAW_SKIN_VARIANT = 2;
 constexpr size_t REFLECTION_DISTANCE_VARIANTS = 5;
 // The light at reflection ray hits by where it comes from (refldump.py), of 1B1547DB.
 constexpr size_t REFLECTION_DUMP_VARIANTS = 10;
+// The same 14, lit from the side the ray sees (backface.py).
+constexpr size_t BACK_FACE_VARIANTS = 14;
 // What each bounce ray hits, of 1A4D3269.
 constexpr size_t RAY_DUMP_VARIANT = 1;
 // The light at bounce ray hits by where it comes from (hitdump.py), of 14E5E8AF.
@@ -162,10 +164,10 @@ static const std::array<PatchedShader, 81> PATCHED_SHADERS = {{
     // With the lower ray tracing settings of the game, which trace every second or fourth pixel per frame.
     {.hash = 0x5E9A47FF, .stock_size = 5320, .kind = PassKind::BOUNCE_RAYS, .codes = {__outside_5E9A47FF, NO_CODE, __clear_5E9A47FF, __clear_outside_5E9A47FF}},
     {.hash = 0x1760FA85, .stock_size = 5332, .kind = PassKind::BOUNCE_RAYS, .codes = {__outside_1760FA85, NO_CODE, __clear_1760FA85, __clear_outside_1760FA85}},
-    {.hash = 0x1B1547DB, .stock_size = 16440, .kind = PassKind::REFLECTION_HITS, .codes = {__black_fix_1B1547DB, __reflected_fixed_1B1547DB, __reflected_clear_1B1547DB, __reflected_blur_1B1547DB, __reflected_both_1B1547DB, __reflected_distance_plain_1B1547DB, __reflected_rays_fixed_1B1547DB, __reflected_rays_clear_1B1547DB, __reflected_rays_blur_1B1547DB, __reflected_rays_both_1B1547DB, {}, {}, {}, {}}},
-    {.hash = 0xD38553AD, .stock_size = 16040, .kind = PassKind::REFLECTION_HITS, .codes = {__black_fix_D38553AD, __reflected_fixed_D38553AD, __reflected_clear_D38553AD, __reflected_blur_D38553AD, __reflected_both_D38553AD}},
+    {.hash = 0x1B1547DB, .stock_size = 16440, .kind = PassKind::REFLECTION_HITS, .codes = {__black_fix_1B1547DB, __reflected_fixed_1B1547DB, __reflected_clear_1B1547DB, __reflected_blur_1B1547DB, __reflected_both_1B1547DB, __reflected_distance_plain_1B1547DB, __reflected_rays_fixed_1B1547DB, __reflected_rays_clear_1B1547DB, __reflected_rays_blur_1B1547DB, __reflected_rays_both_1B1547DB, {}, {}, {}, {}, NO_CODE, __reflected_back_fixed_1B1547DB, __reflected_back_clear_1B1547DB, __reflected_back_blur_1B1547DB, __reflected_back_both_1B1547DB, NO_CODE, __reflected_rays_back_fixed_1B1547DB, __reflected_rays_back_clear_1B1547DB, __reflected_rays_back_blur_1B1547DB, __reflected_rays_back_both_1B1547DB, {}, {}, {}, {}}},
+    {.hash = 0xD38553AD, .stock_size = 16040, .kind = PassKind::REFLECTION_HITS, .codes = {__black_fix_D38553AD, __reflected_fixed_D38553AD, __reflected_clear_D38553AD, __reflected_blur_D38553AD, __reflected_both_D38553AD, NO_CODE, NO_CODE, NO_CODE, NO_CODE, NO_CODE, NO_CODE, NO_CODE, NO_CODE, NO_CODE, NO_CODE, __reflected_back_fixed_D38553AD, __reflected_back_clear_D38553AD, __reflected_back_blur_D38553AD, __reflected_back_both_D38553AD}},
     // Water reads no roughness, so it keeps sharp lamps.
-    {.hash = 0xD8EDEACC, .stock_size = 15260, .kind = PassKind::WATER_HITS, .codes = {__black_fix_D8EDEACC, __reflected_fixed_D8EDEACC, __reflected_clear_D8EDEACC, __reflected_fixed_D8EDEACC, __reflected_clear_D8EDEACC, __water_distance_plain_D8EDEACC, __water_distance_fixed_D8EDEACC, __water_distance_clear_D8EDEACC, __water_distance_fixed_D8EDEACC, __water_distance_clear_D8EDEACC}},
+    {.hash = 0xD8EDEACC, .stock_size = 15260, .kind = PassKind::WATER_HITS, .codes = {__black_fix_D8EDEACC, __reflected_fixed_D8EDEACC, __reflected_clear_D8EDEACC, __reflected_fixed_D8EDEACC, __reflected_clear_D8EDEACC, __water_distance_plain_D8EDEACC, __water_distance_fixed_D8EDEACC, __water_distance_clear_D8EDEACC, __water_distance_fixed_D8EDEACC, __water_distance_clear_D8EDEACC, NO_CODE, NO_CODE, NO_CODE, NO_CODE, NO_CODE, __reflected_back_fixed_D8EDEACC, __reflected_back_clear_D8EDEACC, __reflected_back_fixed_D8EDEACC, __reflected_back_clear_D8EDEACC, NO_CODE, __water_distance_back_fixed_D8EDEACC, __water_distance_back_clear_D8EDEACC, __water_distance_back_fixed_D8EDEACC, __water_distance_back_clear_D8EDEACC}},
     {.hash = 0x2EB0FA42, .stock_size = 2679, .kind = PassKind::GUARDED, .codes = {__black_fix_2EB0FA42}},
     {.hash = 0x2FBD6569, .stock_size = 12380, .kind = PassKind::BOUNCE_HITS, .codes = {__black_fix_2FBD6569, __bounce_light_2FBD6569, NO_CODE, __lamp_blur_2FBD6569}},
     {.hash = 0x42022C40, .stock_size = 12556, .kind = PassKind::LIGHT_HISTORY, .codes = {__black_fix_42022C40, __quick_light_42022C40, __fast_light_42022C40, __raw_light_42022C40, __steady_light_42022C40}},
@@ -326,6 +328,8 @@ static float lamp_blur = 2.f;
 static float light_test = 0.f;
 static float ssr_fix = 1.f;
 static float reflection_light_fix = 1.f;
+// Reflection rays hitting a back face see that side lit.
+static float back_face_fix = 0.f;
 // 1, 2 or 4 reflection rays per pixel, with ray reconstruction.
 static float reflection_rays = 1.f;
 static float glossy_fix = 1.f;
@@ -393,7 +397,7 @@ static size_t GetReflectionVariant(const PatchedPipeline& patched) {
 // Of what reflection rays hit, counted from the first one with the distance for those writing it down.
 static size_t GetReflectionHitsVariant() {
   if (reflection_light_fix == 0.f) return 0;
-  return 1 + (particle_fix == 2.f ? 1 : 0) + (lamp_blur == 2.f ? 2 : 0);
+  return 1 + (particle_fix == 2.f ? 1 : 0) + (lamp_blur == 2.f ? 2 : 0) + (back_face_fix != 0.f ? BACK_FACE_VARIANTS : 0);
 }
 
 // Without the guides; an empty slot is the game's own pass.
@@ -570,7 +574,8 @@ static std::array<reshade::api::pipeline, VARIANT_COUNT> CreateVariants(
         && !has_injected_params) {
       continue;
     }
-    if ((kind == PassKind::REFLECTION_HITS || kind == PassKind::WATER_HITS) && variant >= REFLECTION_DISTANCE_VARIANTS
+    if ((kind == PassKind::REFLECTION_HITS || kind == PassKind::WATER_HITS)
+        && variant % BACK_FACE_VARIANTS >= REFLECTION_DISTANCE_VARIANTS
         && !has_injected_params) {
       continue;
     }
@@ -1292,6 +1297,17 @@ static renodx::utils::settings::Settings settings = {
         .tooltip = "Lamps and the sun light surfaces seen in ray traced reflections correctly, and reflections in dark places no\n"
                    "longer glow with sky light that isn't there.\n"
                    "Rays through flames and smoke and Soft light from small lamps need it for reflections.",
+        .is_global = true,
+    },
+    new renodx::utils::settings::Setting{
+        .key = "ReflectionBackFaceFix",
+        .binding = &back_face_fix,
+        .value_type = renodx::utils::settings::SettingValueType::BOOLEAN,
+        .default_value = 0.f,
+        .label = "Reflections through walls fix",
+        .section = menu::FIXES,
+        .tooltip = "Reflection rays that reach the back of a wall show the side of it they see, not the sunlit outside: fewer\n"
+                   "bright dots of sunlight in reflections in dark rooms. Needs the Reflection lighting fix.",
         .is_global = true,
     },
     new renodx::utils::settings::Setting{
