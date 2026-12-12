@@ -42,6 +42,45 @@ Only works with ray traced sun shadows.
 Every listed fix and feature can be turned on or off on its own. 
 There's also a global on/off feature which should help if you'd like to compare how the game looks before and after the addon (minus the ones that require a restart).
 
+## Comparisons
+
+It's better if you get icat or similar to view them as a splitscreen for easier comparisons. 
+
+**Scene 1**
+| Off | On |
+|---|---|
+| ![](images/MetroExodus%202026-12-12%2001-25-45_2.jpg) | ![](images/MetroExodus%202026-12-12%2001-25-41_1.jpg) |
+
+**Scene 2**
+| Off | On |
+|---|---|
+| ![](images/MetroExodus%202026-12-12%2001-26-29_3.jpg) | ![](images/MetroExodus%202026-12-12%2001-26-31_4.jpg) |
+
+**Scene 3**
+| Off | On |
+|---|---|
+| ![](images/MetroExodus%202026-12-12%2001-26-39_5.jpg) | ![](images/MetroExodus%202026-12-12%2001-26-41_6.jpg) |
+
+**Scene 4**
+| Off | On |
+|---|---|
+| ![](images/MetroExodus%202026-12-12%2001-27-06_7.jpg) | ![](images/MetroExodus%202026-12-12%2001-27-08_8.jpg) |
+
+**Scene 5**
+| Off | On |
+|---|---|
+| ![](images/MetroExodus%202026-12-12%2001-28-43_9.jpg) | ![](images/MetroExodus%202026-12-12%2001-28-45_10.jpg) |
+
+**Scene 6**
+| Off | On |
+|---|---|
+| ![](images/MetroExodus%202026-12-12%2001-29-09_11.jpg) | ![](images/MetroExodus%202026-12-12%2001-29-11_12.jpg) |
+
+**Scene 7**
+| Off | On |
+|---|---|
+| ![](images/MetroExodus%202026-12-12%2001-31-31_13.jpg) | ![](images/MetroExodus%202026-12-12%2001-31-33_14.jpg) |
+
 ## Known Issues
 
 - The 4x scope dark tint on the glass fails to follow camera movement on RR preset F.
