@@ -12,7 +12,6 @@ This addon is WIP and is quite early in development towards an actually stable v
 - **Ray traced sun shadows:** rays towards the sun and moon within 180m add the shadows of small objects that the shadow maps miss.
 - **Soft sun shadows (PCSS):** sun shadows are sharp where an object touches a surface and get softer further away.
 Only works with ray traced sun shadows.
-- **Screen space shadows:** the held weapon and hands get shadows from the sun and lamps, approximated from what is on screen. With Everything, the whole scene also gets short sun shadows, and ray traced lamp and fire shadows up to 1.6 m.
 - **Prioritize ray traced reflections:** glossy surfaces use ray traced reflections instead of screen space ones, so reflections no longer break at the screen borders or behind objects. Screen space is kept only for things beyond 96 m.
 - **Larger texture pool:** more high resolution textures loaded at once (2x, 4x or 8x), with a video memory readout to pick a size that fits your card.
 
@@ -40,7 +39,8 @@ Only works with ray traced sun shadows.
 - **Invalid pixel value fix:** rare corrupted values can no longer spread and turn the terrain or the screen black.
 - **PhysX fix:** debris such as broken planks and train barricades no longer freezes in mid-air. (needs testing)
 
-Every listed fix and feature can be turned on or off on its own.
+Every listed fix and feature can be turned on or off on its own. 
+There's also a global on/off feature which should help if you'd like to compare how the game looks before and after the addon (minus the ones that require a restart).
 
 ## Known Issues
 
